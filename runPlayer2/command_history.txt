@@ -1,0 +1,23 @@
+/give @s dtessentialsnf:totem_of_exchange
+/give @s anvil
+/experience set Player2 8 levels
+/give @s dtessentialsnf:totem_of_exchange
+/give @s dtessentialsnf:totem_of_resurrection
+/give @s dtessentialsnf:totem_of_exchange
+/give Player2 dtessentialsnf:totem_of_exchange
+/kill
+/gamemode survival
+/kill
+/gamemode survival
+/kill
+/scoreboard objectives setdisplay sidebar dtLives
+/kill
+/give @s dtessentialsnf:totem_of_exchange
+/give @s anvil
+/experience set Player2 9 levels
+/give @s dtessentialsnf:totem_of_exchange
+/scoreboard objectives setdisplay below_name dtLives
+/give @s dtessentialsnf:dino
+/give @s dtessentialsnf:possum
+/gamemode survival
+/gamemode spectator

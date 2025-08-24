@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "dtessentialsnf:silver_coin"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "dtessentialsnf:gold_coin"
+  }
+}
