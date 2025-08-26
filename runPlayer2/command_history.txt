@@ -21,3 +21,20 @@
 /give @s dtessentialsnf:possum
 /gamemode survival
 /gamemode spectator
+/kill
+/give @s dtessentialsnf:shop
+/kill
+/give @s dtessentialsnf:shop
+/time set day
+/reload
+/weather clear
+/reload
+/data get block 276 67 -10
+/data get block 276 68 -10
+/data get block 276 66 -10
+/data get block 276 67 -10
+/data get block 276 66 -10
+/data get block 276 68 -10
+/data get block 276 66 -11
+/setblock ~ ~ ~-1 dtessentialsnf:shop
+/data get block ~ ~ ~-1

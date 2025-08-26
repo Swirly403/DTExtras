@@ -1,6 +1,8 @@
 package net.swirly.dtessentialsnf;
 
 import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
+
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -8,62 +10,74 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
-import net.swirly.dtessentialsnf.coin.CoinEvents;
+
+import net.swirly.dtessentialsnf.block.ModBlocks;
+import net.swirly.dtessentialsnf.blockentity.ModBlockEntities;
+import net.swirly.dtessentialsnf.client.ShopScreen;
+import net.swirly.dtessentialsnf.client.render.ShopRenderer;
+import net.swirly.dtessentialsnf.coin.CoinPickupEvents;
 import net.swirly.dtessentialsnf.item.ModCreativeModeTabs;
 import net.swirly.dtessentialsnf.item.ModItems;
 import net.swirly.dtessentialsnf.loot.ModLootInjection;
-import org.slf4j.Logger;
+import net.swirly.dtessentialsnf.menu.ModMenus;
+import net.swirly.dtessentialsnf.net.ModNetworking;
 
-// The value here should match an entry in META-INF/neoforge.mods.toml
 @Mod(DTEssentials.MODID)
 public class DTEssentials {
     public static final String MODID = "dtessentialsnf";
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    // FML will inject IEventBus and ModContainer here
     public DTEssentials(IEventBus modEventBus, ModContainer modContainer) {
-        // Lifecycle listeners
+        // lifecycle
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::addCreative);
+        modEventBus.addListener(ModNetworking::register); // payloads
 
-        // Register for global (game) events
+        // global bus listeners
         NeoForge.EVENT_BUS.register(this);
 
-        // Registries
+        // registries
         ModCreativeModeTabs.register(modEventBus);
         ModItems.register(modEventBus);
+        ModBlocks.register(modEventBus);
+        ModBlockEntities.register(modEventBus);
+        ModMenus.register(modEventBus);
 
-        // Config
+        // config
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
-        // Defer to work queue so registries are ready
         event.enqueueWork(() -> {
-            ModLootInjection.register(); // adds coins/totems into vanilla loot tables
-            CoinEvents.register();       // auto-collect & least-change coin purse logic
+            ModLootInjection.register();
+            CoinPickupEvents.register(); // pickup-only purse deposit
         });
     }
 
-    private void addCreative(BuildCreativeModeTabContentsEvent event) {
-        // Your items are organized via ModCreativeModeTabs; keep this if you need per-tab tweaks.
-    }
+    // kept for optional vanilla tab additions (unused for your custom tab)
+    private void addCreative(BuildCreativeModeTabContentsEvent event) {}
 
     @SubscribeEvent
-    public void onServerStarting(ServerStartingEvent event) {
-        // Server-start hooks (optional)
-    }
+    public void onServerStarting(ServerStartingEvent event) {}
 
     @EventBusSubscriber(modid = MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-    public static class ClientModEvents {
+    public static class ClientBus {
         @SubscribeEvent
-        public static void onClientSetup(FMLClientSetupEvent event) {
-            // Client-side init (optional)
+        public static void onRegisterScreens(RegisterMenuScreensEvent event) {
+            event.register(ModMenus.SHOP_MENU.get(), ShopScreen::new);
         }
+
+        @SubscribeEvent
+        public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerBlockEntityRenderer(ModBlockEntities.SHOP.get(), ShopRenderer::new);
+        }
+
     }
 }
