@@ -1,8 +1,6 @@
 package net.swirly.dtessentialsnf;
 
 import com.mojang.logging.LogUtils;
-import org.slf4j.Logger;
-
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -28,6 +26,7 @@ import net.swirly.dtessentialsnf.item.ModItems;
 import net.swirly.dtessentialsnf.loot.ModLootInjection;
 import net.swirly.dtessentialsnf.menu.ModMenus;
 import net.swirly.dtessentialsnf.net.ModNetworking;
+import org.slf4j.Logger;
 
 @Mod(DTEssentials.MODID)
 public class DTEssentials {
@@ -35,22 +34,18 @@ public class DTEssentials {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public DTEssentials(IEventBus modEventBus, ModContainer modContainer) {
-        // lifecycle
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::addCreative);
         modEventBus.addListener(ModNetworking::register); // payloads
 
-        // global bus listeners
         NeoForge.EVENT_BUS.register(this);
 
-        // registries
         ModCreativeModeTabs.register(modEventBus);
         ModItems.register(modEventBus);
         ModBlocks.register(modEventBus);
         ModBlockEntities.register(modEventBus);
         ModMenus.register(modEventBus);
 
-        // config
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
@@ -61,7 +56,6 @@ public class DTEssentials {
         });
     }
 
-    // kept for optional vanilla tab additions (unused for your custom tab)
     private void addCreative(BuildCreativeModeTabContentsEvent event) {}
 
     @SubscribeEvent
@@ -76,8 +70,12 @@ public class DTEssentials {
 
         @SubscribeEvent
         public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
-            event.registerBlockEntityRenderer(ModBlockEntities.SHOP.get(), ShopRenderer::new);
+            // Use a lambda so the provider signature (Context -> renderer) matches,
+            // even though ShopRenderer has a no-arg constructor.
+            event.registerBlockEntityRenderer(
+                    ModBlockEntities.SHOP.get(),
+                    ctx -> new ShopRenderer()
+            );
         }
-
     }
 }
