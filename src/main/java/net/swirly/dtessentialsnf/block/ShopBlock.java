@@ -34,11 +34,9 @@ public class ShopBlock extends BaseEntityBlock {
 
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    // Required codec for 1.21+ blocks
     public static final MapCodec<ShopBlock> CODEC = simpleCodec(ShopBlock::new);
     public MapCodec<ShopBlock> codec() { return CODEC; }
 
-    // Low table slab collider: (1..15, 0..6, 1..15)
     private static final VoxelShape SHAPE = Shapes.box(1/16.0, 0.0, 1/16.0, 15/16.0, 6/16.0, 15/16.0);
 
     public ShopBlock(Properties props) {
@@ -66,24 +64,14 @@ public class ShopBlock extends BaseEntityBlock {
         return SHAPE;
     }
 
-    public VoxelShape getCollisionShape(BlockState s, BlockGetter g, BlockPos p, CollisionContext c) {
-        return SHAPE;
-    }
+    // leave no @Override annotations here to avoid mapping mismatches
+    public VoxelShape getCollisionShape(BlockState s, BlockGetter g, BlockPos p, CollisionContext c) { return SHAPE; }
+    public VoxelShape getOcclusionShape(BlockState s, BlockGetter g, BlockPos p) { return Shapes.empty(); }
 
-    public VoxelShape getOcclusionShape(BlockState s, BlockGetter g, BlockPos p) {
-        // empty so we don’t hide the block below; avoids “missing texture” look under it
-        return Shapes.empty();
-    }
+    public RenderShape getRenderShape(BlockState s) { return RenderShape.MODEL; }
 
-    public RenderShape getRenderShape(BlockState s) {
-        return RenderShape.MODEL;
-    }
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new ShopBlockEntity(pos, state); }
 
-    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new ShopBlockEntity(pos, state);
-    }
-
-    /** Persist owner when placed. */
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
         if (!level.isClientSide && placer instanceof Player p) {
             BlockEntity be = level.getBlockEntity(pos);
@@ -94,10 +82,6 @@ public class ShopBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
     }
 
-    /**
-     * Owner opens menu; non-owners can buy with coins/purse.
-     * If owner is missing (old blocks), first interaction claims it.
-     */
     public InteractionResult use(BlockState state, Level level, BlockPos pos,
                                  Player player, InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;

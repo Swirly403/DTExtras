@@ -2,7 +2,7 @@ package net.swirly.dtessentialsnf.menu;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,7 +17,7 @@ public class ShopMenu extends AbstractContainerMenu {
 
     public final ShopBlockEntity shop;
 
-    // layout (adjust to your GUI texture as needed)
+    // Layout (aligned to your working UI)
     private static final int TEMPLATE_X = 8;
     private static final int TEMPLATE_Y = 18;
 
@@ -37,12 +37,12 @@ public class ShopMenu extends AbstractContainerMenu {
     private static final int INV_Y = 148;
     private static final int HOTBAR_Y = INV_Y + 58;
 
-    /** SERVER/SHARED constructor (call this on server with the actual BE). */
+    /** SERVER/SHARED constructor (server passes real BE). */
     public ShopMenu(MenuType<?> type, int id, Inventory inv, ShopBlockEntity be) {
         super(type, id);
         this.shop = be;
 
-        // Wrap each NonNullList with a SimpleContainer that syncs the BE on any change.
+        // Wrap lists so mutations call shop.setChangedAndSync()
         Container template = listContainer(be.templateSlots());
         Container stock    = listContainer(be.stockSlots());
         Container cost     = listContainer(be.costSlots());
@@ -78,23 +78,19 @@ public class ShopMenu extends AbstractContainerMenu {
                 this.addSlot(new Slot(inv, col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18));
             }
         }
-        // Hotbar
+        // Hotbar (1 row)
         for (int col = 0; col < 9; ++col) {
             this.addSlot(new Slot(inv, col, INV_X + col * 18, HOTBAR_Y));
         }
 
-        // Initial sync so client BE renderer gets data ASAP
         if (shop != null && shop.getLevel() != null && !shop.getLevel().isClientSide) {
             shop.setChangedAndSync();
         }
     }
 
-    /**
-     * CLIENT constructor (used by IMenuTypeExtension factory).
-     * Forge/NeoForge auto-writes the BlockPos of the BE into the buf for BE menus.
-     */
-    public ShopMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
-        this(net.swirly.dtessentialsnf.menu.ModMenus.SHOP_MENU.get(), id, inv, resolveClientBE(inv, buf.readBlockPos()));
+    /** CLIENT constructor used by IMenuTypeExtension (3-arg factory). */
+    public ShopMenu(int id, Inventory inv, FriendlyByteBuf buf) {
+        this(ModMenus.SHOP_MENU.get(), id, inv, resolveClientBE(inv, buf.readBlockPos()));
     }
 
     private static ShopBlockEntity resolveClientBE(Inventory inv, BlockPos pos) {
@@ -103,7 +99,7 @@ public class ShopMenu extends AbstractContainerMenu {
         return (be instanceof ShopBlockEntity s) ? s : null;
     }
 
-    /** Wrap a NonNullList so any change triggers BE sync to clients. */
+    /** Wrap a NonNullList so any change triggers BE sync to clients + disk. */
     private Container listContainer(NonNullList<ItemStack> list) {
         return new SimpleContainer(list.size()) {
             @Override public int getContainerSize() { return list.size(); }
@@ -153,7 +149,7 @@ public class ShopMenu extends AbstractContainerMenu {
             ItemStack stack = slot.getItem();
             ret = stack.copy();
 
-            int beSlots = 1 + 5 + 4 + 4; // template + stock + cost + earnings = 14
+            int beSlots = 1 + 5 + 4 + 4; // template + stock + cost + earnings
             int invStart = beSlots;
             int invEnd = invStart + 27;
             int hotStart = invEnd;

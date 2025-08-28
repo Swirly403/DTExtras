@@ -16,19 +16,21 @@ import net.swirly.dtessentialsnf.item.ModItems;
 
 public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
 
-    private static final float ITEM_Y      = 0.47f;
-    private static final float ITEM_SCALE  = 0.90f;
+    // Hover item
+    private static final float ITEM_Y     = 0.47f;
+    private static final float ITEM_SCALE = 0.90f;
 
-    private static final float TEXT_SCALE  = 0.0105f;
-    private static final float TEXT_Y_OFF  = -0.25f;
-    private static final float Z_BIAS      = 0.501f;   // push outward from face
+    // Price text
+    private static final float TEXT_SCALE = 0.0105f;
+    private static final float TEXT_Y_OFF = -0.25f;
+    private static final float Z_BIAS     = 0.501f;   // rest just above face
 
-    // Match your model’s sign tilt (Blockbench JSON had rotation: {"angle": -22.5, "axis": "z"})
+    // Match your model’s sign tilt (−22.5° around X)
     private static final float SIGN_ROLL_DEG = -22.5f;
 
     @Override
     public void render(ShopBlockEntity be, float pt, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
-        // --- hovering template item (unchanged) ---
+        // -------- floating template item (unchanged) --------
         ItemStack tmpl = getTemplate(be);
         if (!tmpl.isEmpty()) {
             pose.pushPose();
@@ -41,28 +43,30 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
             pose.popPose();
         }
 
-        // --- price overlay (angled like the sign) ---
+        // -------- price text on the OPPOSITE face --------
         long units = computePriceUnitsFromCost(be);
         if (units <= 0) return;
 
         Direction facing = be.getBlockState().getValue(ShopBlock.FACING);
-        float yaw = switch (facing) {
-            case NORTH -> 180f;
-            case SOUTH ->   0f;
+        float baseYaw = switch (facing) {
+            case NORTH ->   0f;
+            case SOUTH -> 180f;
             case WEST  ->  90f;
             case EAST  -> -90f;
             default    ->   0f;
-        } + 180f; // face outward
+        };
+        // render on the opposite face:
+        float yaw = baseYaw + 180f;
 
-        String price = formatUnitsBase9(units);
+        String price = formatUnitsBase9(units); // e.g., "1P 2G 3S 4C"
         Font font = Minecraft.getInstance().font;
 
         pose.pushPose();
         pose.translate(0.5, 0.5 + TEXT_Y_OFF, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees(yaw));             // face the front
-        pose.mulPose(Axis.XP.rotationDegrees(SIGN_ROLL_DEG));   // roll to match sign’s tilt
-        pose.translate(0.0, 0.0, Z_BIAS);                       // sit on top of the face
-        pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));            // face chosen block face
+        pose.mulPose(Axis.XP.rotationDegrees(SIGN_ROLL_DEG));  // tilt like the sign
+        pose.translate(0.0, 0.0, Z_BIAS);                      // sit on the face
+        pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);       // standard text (flip Y)
 
         int w = font.width(price);
         font.drawInBatch(
@@ -104,7 +108,7 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
     }
 
     private static String formatUnitsBase9(long u) {
-        if (u <= 0) return "0c";
+        if (u <= 0) return "0C";
         long p = u / 729; u %= 729;
         long g = u / 81;  u %= 81;
         long s = u / 9;   long c = u % 9;
