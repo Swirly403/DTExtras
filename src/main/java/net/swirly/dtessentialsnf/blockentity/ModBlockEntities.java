@@ -14,11 +14,15 @@ public final class ModBlockEntities {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, DTEssentials.MODID);
 
-    /** Shop BlockEntity type (dtessentialsnf:shop). */
+    /** Normal Shop */
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ShopBlockEntity>> SHOP =
             BLOCK_ENTITIES.register("shop",
-                    () -> BlockEntityType.Builder.of(ShopBlockEntity::new, ModBlocks.SHOP.get())
-                            .build(null));
+                    () -> BlockEntityType.Builder.of(ShopBlockEntity::new, ModBlocks.SHOP.get()).build(null));
+
+    /** Creative Shop (infinite stock) */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ShopBlockEntityCreative>> SHOP_CREATIVE =
+            BLOCK_ENTITIES.register("shop_creative",
+                    () -> BlockEntityType.Builder.of(ShopBlockEntityCreative::new, ModBlocks.SHOP_CREATIVE.get()).build(null));
 
     public static void register(IEventBus bus) {
         BLOCK_ENTITIES.register(bus);

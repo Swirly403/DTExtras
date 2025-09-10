@@ -7,7 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.swirly.dtessentialsnf.DTEssentials;
-import net.swirly.dtessentialsnf.block.ModBlocks; // <-- added
+import net.swirly.dtessentialsnf.block.ModBlocks;
 
 import java.util.function.Supplier;
 
@@ -15,27 +15,29 @@ public class ModCreativeModeTabs {
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TAB =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, DTEssentials.MODID);
 
-    public static final Supplier<CreativeModeTab> DTESSENTIALSNF_TAB = CREATIVE_MODE_TAB.register("dtessentialsnf_tab",
-            () -> CreativeModeTab.builder()
-                    .icon(() -> new ItemStack(ModItems.GOLDCOIN.get()))
-                    .title(Component.translatable("creativetab.dtessentialsnf.dtessentialsnf"))
-                    .displayItems((params, output) -> {
-                        // your items
-                        output.accept(ModItems.COPPERCOIN);
-                        output.accept(ModItems.SILVERCOIN);
-                        output.accept(ModItems.GOLDCOIN);
-                        output.accept(ModItems.PLATINUMCOIN);
-                        output.accept(ModItems.TOTEMOFRESURRECTION);
-                        output.accept(ModItems.TOTEMOFEXCHANGE);
-                        output.accept(ModItems.TOTEM_OF_VITALITY);
-                        output.accept(ModItems.POSSUM);
-                        output.accept(ModItems.DINO);
-                        output.accept(ModItems.COIN_PURSE);
+    public static final Supplier<CreativeModeTab> DTESSENTIALSNF_TAB =
+            CREATIVE_MODE_TAB.register("dtessentialsnf_tab",
+                    () -> CreativeModeTab.builder()
+                            .icon(() -> new ItemStack(ModItems.GOLDCOIN.get()))
+                            .title(Component.translatable("creativetab.dtessentialsnf.dtessentialsnf"))
+                            .displayItems((params, out) -> {
+                                // coins & items you already had:
+                                out.accept(ModItems.COPPERCOIN);
+                                out.accept(ModItems.SILVERCOIN);
+                                out.accept(ModItems.GOLDCOIN);
+                                out.accept(ModItems.PLATINUMCOIN);
+                                out.accept(ModItems.TOTEMOFRESURRECTION);
+                                out.accept(ModItems.TOTEMOFEXCHANGE);
+                                out.accept(ModItems.TOTEM_OF_VITALITY);
+                                out.accept(ModItems.POSSUM);
+                                out.accept(ModItems.DINO);
+                                out.accept(ModItems.COIN_PURSE);
 
-                        // add the Shop block item to your tab
-                        output.accept(ModBlocks.SHOP_ITEM.get());
-                    })
-                    .build());
+                                // blocks
+                                out.accept(ModBlocks.SHOP.get().asItem());
+                                out.accept(ModBlocks.SHOP_CREATIVE.get().asItem()); // NEW
+                            })
+                            .build());
 
     public static void register(IEventBus eventBus) {
         CREATIVE_MODE_TAB.register(eventBus);
