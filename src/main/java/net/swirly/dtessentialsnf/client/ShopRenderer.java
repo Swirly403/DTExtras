@@ -24,11 +24,11 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
     private static final float ITEM_SCALE  = 0.90f;
 
     // Cost text (capitalized units P/G/S/C)
-    private static final float TEXT_SCALE  = 0.0105f;
-    private static final float TEXT_Y_OFF  = -0.25f;  // adjust up/down to taste
-    private static final float Z_BIAS      = 0.501f;  // nudge out from face
+    private static final float TEXT_SCALE    = 0.0105f;
+    private static final float TEXT_Y_OFF    = -0.25f;  // adjust up/down to taste
+    private static final float Z_BIAS        = 0.501f;  // nudge out from face
     private static final float SIGN_ROLL_DEG = -22.5f;
-    private static final float YAW_OFFSET_DEG = 0f; // flip needed: regular = +0 (was +180) // matches your Blockbench sign tilt
+    private static final float YAW_OFFSET_DEG = 0f;     // regular shop offset
 
     @Override
     public void render(ShopBlockEntity be, float pt, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
@@ -45,7 +45,7 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
             pose.popPose();
         }
 
-        // --- Price overlay (same orientation you approved for the regular shop) ---
+        // --- Price overlay ---
         long units = computePrice(be);
         if (units <= 0) return;
 
@@ -57,6 +57,11 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
             case EAST  -> -90f;
             default    ->   0f;
         } + YAW_OFFSET_DEG;
+
+        // Fix: E/W faces were reversed relative to model rotation
+        if (facing == Direction.EAST || facing == Direction.WEST) {
+            yaw += 180f;
+        }
 
         String price = formatUnits(units);
         Font font = Minecraft.getInstance().font;

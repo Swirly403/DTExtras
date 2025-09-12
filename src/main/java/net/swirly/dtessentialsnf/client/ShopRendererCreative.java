@@ -1,4 +1,3 @@
-
 package net.swirly.dtessentialsnf.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -25,13 +24,12 @@ public class ShopRendererCreative implements BlockEntityRenderer<ShopBlockEntity
 
     private static final float TEXT_SCALE    = 0.0105f;
     private static final float TEXT_Y_OFF    = -0.25f;
-    private static final float Z_BIAS        = 0.58f;    // creative face a bit thicker
+    private static final float Z_BIAS        = 0.501f;    // positive = out of the face
     private static final float SIGN_ROLL_DEG = -22.5f;
-    private static final float YAW_OFFSET_DEG = 270f;     // needs +270 from old -> base + 90
 
     @Override
     public void render(ShopBlockEntityCreative be, float pt, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
-        // spinning item
+        // --- Spinning item ---
         ItemStack tmpl = getTemplate(be);
         if (!tmpl.isEmpty()) {
             pose.pushPose();
@@ -44,27 +42,30 @@ public class ShopRendererCreative implements BlockEntityRenderer<ShopBlockEntity
             pose.popPose();
         }
 
-        // price
+        // --- Price overlay ---
         long units = computePrice(be);
         if (units <= 0) return;
 
         Direction facing = resolveFacing(be.getBlockState());
+
+        // Explicit per-facing yaw that points TEXT to the front of the creative sign.
+        // (This is the previous map + 180° globally.)
         float yaw = switch (facing) {
-            case NORTH -> 180f;
-            case SOUTH ->   0f;
-            case WEST  ->  90f;
-            case EAST  -> -90f;
+            case NORTH -> 270f; // front
+            case SOUTH ->  90f; // front
+            case WEST  ->   0f; // front
+            case EAST  -> 180f; // front
             default    ->   0f;
-        } + YAW_OFFSET_DEG;
+        };
 
         String price = formatUnits(units);
         Font font = Minecraft.getInstance().font;
 
         pose.pushPose();
         pose.translate(0.5, 0.5 + TEXT_Y_OFF, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees(yaw));
-        pose.mulPose(Axis.XP.rotationDegrees(SIGN_ROLL_DEG));
-        pose.translate(0.0, 0.0, Z_BIAS);
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));            // face the front
+        pose.mulPose(Axis.XP.rotationDegrees(SIGN_ROLL_DEG));  // match sign tilt
+        pose.translate(0.0, 0.0, Z_BIAS);                      // out from face
         pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
 
         int w = font.width(price);
