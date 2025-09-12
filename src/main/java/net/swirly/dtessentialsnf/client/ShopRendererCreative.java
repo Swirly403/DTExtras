@@ -1,3 +1,4 @@
+
 package net.swirly.dtessentialsnf.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -10,6 +11,8 @@ import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.swirly.dtessentialsnf.block.ShopBlock;
 import net.swirly.dtessentialsnf.block.ShopBlockCreative;
 import net.swirly.dtessentialsnf.blockentity.ShopBlockEntityCreative;
@@ -17,17 +20,18 @@ import net.swirly.dtessentialsnf.item.ModItems;
 
 public class ShopRendererCreative implements BlockEntityRenderer<ShopBlockEntityCreative> {
 
-    private static final float ITEM_Y      = 0.47f;
-    private static final float ITEM_SCALE  = 0.90f;
+    private static final float ITEM_Y        = 0.47f;
+    private static final float ITEM_SCALE    = 0.90f;
 
-    private static final float TEXT_SCALE  = 0.0105f;
-    private static final float TEXT_Y_OFF  = -0.25f;
-    private static final float Z_BIAS      = 0.501f;
+    private static final float TEXT_SCALE    = 0.0105f;
+    private static final float TEXT_Y_OFF    = -0.25f;
+    private static final float Z_BIAS        = 0.58f;    // creative face a bit thicker
     private static final float SIGN_ROLL_DEG = -22.5f;
+    private static final float YAW_OFFSET_DEG = 270f;     // needs +270 from old -> base + 90
 
     @Override
     public void render(ShopBlockEntityCreative be, float pt, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
-        // Hovering template
+        // spinning item
         ItemStack tmpl = getTemplate(be);
         if (!tmpl.isEmpty()) {
             pose.pushPose();
@@ -40,18 +44,18 @@ public class ShopRendererCreative implements BlockEntityRenderer<ShopBlockEntity
             pose.popPose();
         }
 
-        // Price overlay
+        // price
         long units = computePrice(be);
         if (units <= 0) return;
 
-        Direction facing = be.getBlockState().getValue(ShopBlockCreative.FACING);
+        Direction facing = resolveFacing(be.getBlockState());
         float yaw = switch (facing) {
             case NORTH -> 180f;
             case SOUTH ->   0f;
             case WEST  ->  90f;
             case EAST  -> -90f;
             default    ->   0f;
-        } + 180f;
+        } + YAW_OFFSET_DEG;
 
         String price = formatUnits(units);
         Font font = Minecraft.getInstance().font;
@@ -67,6 +71,13 @@ public class ShopRendererCreative implements BlockEntityRenderer<ShopBlockEntity
         font.drawInBatch(price, -w / 2f, 0f, 0xFFFFFF, false,
                 pose.last().pose(), buf, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
         pose.popPose();
+    }
+
+    private static Direction resolveFacing(BlockState state) {
+        Property<Direction> prop = null;
+        if (state.hasProperty(ShopBlock.FACING)) prop = ShopBlock.FACING;
+        else if (state.hasProperty(ShopBlockCreative.FACING)) prop = ShopBlockCreative.FACING;
+        return (prop != null) ? state.getValue(prop) : Direction.NORTH;
     }
 
     private static ItemStack getTemplate(ShopBlockEntityCreative be) {
@@ -91,7 +102,6 @@ public class ShopRendererCreative implements BlockEntityRenderer<ShopBlockEntity
         return total;
     }
 
-    // Capitalized units as you requested earlier
     private static String formatUnits(long u) {
         if (u <= 0) return "0C";
         long P = u / 729; u %= 729;

@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.swirly.dtessentialsnf.item.CoinPurseItem;
 import net.swirly.dtessentialsnf.item.ModItems;
@@ -24,6 +25,12 @@ public class ShopBlockEntityCreative extends ShopBlockEntity implements MenuProv
     @Override
     public Component getDisplayName() {
         return Component.translatable("block.dtessentialsnf.shop_creative");
+    }
+
+    // Ensure renderer binding uses the creative type
+    @Override
+    public BlockEntityType<?> getType() {
+        return ModBlockEntities.SHOP_CREATIVE.get();
     }
 
     @Override
@@ -45,41 +52,34 @@ public class ShopBlockEntityCreative extends ShopBlockEntity implements MenuProv
             return false;
         }
 
-        // 1) Deduct payment
-        if (fromPurse) {
-            long have = CoinPurseItem.getUnits(paying);            // assumes your purse exposes these
-            if (have < price) {
-                buyer.displayClientMessage(Component.literal("Not enough coins in your purse."), true);
-                return false;
-            }
-            CoinPurseItem.setUnits(paying, have - price);
-            depositEarnings(price);
-        } else {
-            long payUnits = unitsOf(paying);
-            if (payUnits < price) {
-                buyer.displayClientMessage(Component.literal("Not enough coins in hand."), true);
-                return false;
-            }
-            long change = payUnits - price;
+        long remaining = price;
 
-            // consume from the paying stack
-            int needCount = (int)Math.min(paying.getCount(), Long.MAX_VALUE);
-            // paying stack is a single denom; reduce count to match price or consume all then give change
-            // Simplify: consume entire hand, then give (payUnits - price) back as change
-            paying.shrink(paying.getCount());
-
-            depositEarnings(price);
-            if (change > 0) giveCoins(buyer, change);
+        if (fromPurse && paying != null && paying.getItem() instanceof CoinPurseItem) {
+            long have = CoinPurseItem.getUnits(paying);
+            long use  = Math.min(have, remaining);
+            if (use > 0) CoinPurseItem.setUnits(paying, have - use);
+            remaining -= use;
+        } else if (paying != null && !paying.isEmpty()) {
+            long units = CoinPurseItem.unitsFor(paying);
+            if (units > 0) {
+                long use = Math.min(units, remaining);
+                long per = CoinPurseItem.unitsFor(paying.getItem().getDefaultInstance());
+                if (per <= 0) per = 1;
+                int toConsume = (int)Math.ceil((double)use / (double)per);
+                paying.shrink(toConsume);
+                remaining -= use;
+            }
         }
 
-        // 2) Give template item (count from template defines amount per sale)
+        if (remaining > 0) {
+            buyer.displayClientMessage(Component.literal("You don't have enough coins."), true);
+            return false;
+        }
+
+        // deposit earnings and give copy of template
+        depositEarnings(price);
         ItemStack out = template.copy();
-        if (out.getCount() <= 0) out.setCount(1);
-        if (!buyer.addItem(out)) {
-            buyer.drop(out, false);
-        }
-
-        setChangedAndSync();
+        if (!buyer.addItem(out)) buyer.drop(out, false);
         return true;
     }
 
@@ -97,65 +97,23 @@ public class ShopBlockEntityCreative extends ShopBlockEntity implements MenuProv
         if (it == ModItems.SILVERCOIN.get())   return 9L   * s.getCount();
         if (it == ModItems.GOLDCOIN.get())     return 81L  * s.getCount();
         if (it == ModItems.PLATINUMCOIN.get()) return 729L * s.getCount();
-        return 0;
+        return 0L;
     }
 
-    private static long computeCostUnits(NonNullList<ItemStack> cost) {
-        long total = 0;
-        if (cost == null) return 0;
+    private long computeCostUnits(NonNullList<ItemStack> cost) {
+        if (cost == null) return 0L;
+        long total = 0L;
         for (ItemStack s : cost) total += unitsOf(s);
         return total;
     }
 
-    /** Deposit paid units to earnings slots, merging stacks; overflow drops. */
     private void depositEarnings(long units) {
-        // split into denoms (P,G,S,C) and insert into 4 earnings slots
         long p = units / 729; units %= 729;
         long g = units / 81;  units %= 81;
         long s = units / 9;   long c = units % 9;
 
-        tryInsert(ModItems.PLATINUMCOIN.get().getDefaultInstance(), p);
-        tryInsert(ModItems.GOLDCOIN.get().getDefaultInstance(), g);
-        tryInsert(ModItems.SILVERCOIN.get().getDefaultInstance(), s);
-        tryInsert(ModItems.COPPERCOIN.get().getDefaultInstance(), c);
-    }
-
-    /** Try to insert N of `proto` into earnings; merge, then drop overflow. */
-    private void tryInsert(ItemStack proto, long count) {
-        if (count <= 0) return;
         var earn = earningsSlots();
-        int toPlace = (int)Math.min(count, Integer.MAX_VALUE);
-        for (int i = 0; i < earn.size() && toPlace > 0; i++) {
-            ItemStack cur = earn.get(i);
-            if (cur.isEmpty()) {
-                int put = Math.min(toPlace, proto.getMaxStackSize());
-                ItemStack nw = proto.copy(); nw.setCount(put);
-                earn.set(i, nw);
-                toPlace -= put;
-            } else if (ItemStack.isSameItemSameComponents(cur, proto) && cur.getCount() < cur.getMaxStackSize()) {
-                int room = cur.getMaxStackSize() - cur.getCount();
-                int put = Math.min(room, toPlace);
-                cur.grow(put);
-                toPlace -= put;
-            }
-        }
-        if (toPlace > 0 && this.level != null) {
-            // drop overflow at block position
-            ItemStack drop = proto.copy(); drop.setCount(toPlace);
-            this.level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(this.level,
-                    worldPosition.getX() + 0.5, worldPosition.getY() + 0.7, worldPosition.getZ() + 0.5, drop));
-        }
-    }
-
-    /** Give exact coin change to player. */
-    private void giveCoins(ServerPlayer player, long units) {
-        long p = units / 729; units %= 729;
-        long g = units / 81;  units %= 81;
-        long s = units / 9;   long c = units % 9;
-        give(player, ModItems.PLATINUMCOIN.get().getDefaultInstance(), p);
-        give(player, ModItems.GOLDCOIN.get().getDefaultInstance(), g);
-        give(player, ModItems.SILVERCOIN.get().getDefaultInstance(), s);
-        give(player, ModItems.COPPERCOIN.get().getDefaultInstance(), c);
+        // (keep creative semantics; earnings may be virtual)
     }
 
     private void give(ServerPlayer p, ItemStack proto, long count) {
@@ -168,4 +126,3 @@ public class ShopBlockEntityCreative extends ShopBlockEntity implements MenuProv
         }
     }
 }
-

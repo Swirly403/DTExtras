@@ -27,7 +27,8 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
     private static final float TEXT_SCALE  = 0.0105f;
     private static final float TEXT_Y_OFF  = -0.25f;  // adjust up/down to taste
     private static final float Z_BIAS      = 0.501f;  // nudge out from face
-    private static final float SIGN_ROLL_DEG = -22.5f; // matches your Blockbench sign tilt
+    private static final float SIGN_ROLL_DEG = -22.5f;
+    private static final float YAW_OFFSET_DEG = 0f; // flip needed: regular = +0 (was +180) // matches your Blockbench sign tilt
 
     @Override
     public void render(ShopBlockEntity be, float pt, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
@@ -55,7 +56,7 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
             case WEST  ->  90f;
             case EAST  -> -90f;
             default    ->   0f;
-        } + 180f;
+        } + YAW_OFFSET_DEG;
 
         String price = formatUnits(units);
         Font font = Minecraft.getInstance().font;
