@@ -13,6 +13,9 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
     private static final ResourceLocation SLOT_SPRITE =
             ResourceLocation.withDefaultNamespace("container/slot");
 
+    private static final int LABEL_BUMP_COST = 40;
+    private static final int LABEL_BUMP_EARN = 40;
+
     private static final Component TITLE_TEMPLATE = Component.literal("Template");
     private static final Component TITLE_STOCK    = Component.literal("Stock");
     private static final Component TITLE_COST     = Component.literal("Cost");
@@ -62,8 +65,8 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
 
         g.drawString(this.font, TITLE_TEMPLATE, labelLeft, tY + textYOffset, 0xFFFFFF, false);
         g.drawString(this.font, TITLE_STOCK,    labelLeft, sY + textYOffset, 0xFFFFFF, false);
-        g.drawString(this.font, TITLE_COST,     labelLeft, cY + textYOffset, 0xFFFFFF, false);
-        g.drawString(this.font, TITLE_EARN,     labelLeft, eY + textYOffset, 0xFFFFFF, false);
+        g.drawString(this.font, TITLE_COST,     labelLeft, cY + textYOffset + LABEL_BUMP_COST, 0xFFFFFF, false);
+        g.drawString(this.font, TITLE_EARN,     labelLeft, eY + textYOffset + LABEL_BUMP_EARN, 0xFFFFFF, false);
 
         // Player inventory header: base from the FIRST player slot Y
         int playerStartIdx = Math.max(0, this.menu.slots.size() - 36);
