@@ -1,6 +1,8 @@
 package net.swirly.dtessentialsnf.blockentity;
 
 import java.util.UUID;
+import java.util.Map;
+import java.util.HashMap;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -126,6 +128,7 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
         return total;
     }
 
+    // ----- Buying (existing behavior) -----
     /**
      * Attempt to buy one sale unit (template stack size).
      */
@@ -148,21 +151,22 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
             return false;
         }
 
-        // Deduct payment
+        // Take coins
+        long remaining = price;
         if (isPurse) {
-            CoinPurseItem.setUnits(held, available - price);
+            long have = CoinPurseItem.getUnits(held);
+            long use  = Math.min(have, remaining);
+            if (use > 0) CoinPurseItem.setUnits(held, have - use);
+            remaining -= use;
         } else {
-            long remain = available - price;
-            held.shrink(held.getCount()); // consume
-            while (remain > 0) {
-                ItemStack change = CoinPurseItem.largestStackFor(remain, 64);
-                if (change.isEmpty()) break;
-                buyer.getInventory().placeItemBackInInventory(change);
-                remain -= CoinPurseItem.unitsFor(change);
-            }
+            long per = CoinPurseItem.unitsFor(held.getItem().getDefaultInstance());
+            if (per <= 0) per = 1;
+            int toConsume = (int)Math.ceil((double)remaining / (double)per);
+            held.shrink(toConsume);
+            remaining = 0;
         }
 
-        // Dispense exactly the template amount per sale
+        // Out of stock / pick from stock, give template-sized item
         ItemStack tmpl = ItemStack.EMPTY;
         NonNullList<ItemStack> tmplList = templateSlots();
         if (tmplList != null && !tmplList.isEmpty()) tmpl = tmplList.get(0);
@@ -174,7 +178,6 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
             if (!s.isEmpty()) {
                 if (s.getCount() > perSale) {
                     toGive = s.split(perSale);
-                    stock.set(i, s);
                 } else {
                     toGive = s.copy();
                     stock.set(i, ItemStack.EMPTY);
@@ -223,6 +226,173 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
                 }
             }
         }
+
+        setChangedAndSync();
+        return true;
+    }
+
+    /** true if template is a coin stack and cost has any non-coin item */
+    public boolean isSellingMode() {
+        try {
+            ItemStack tmpl = (templateSlots() != null && !templateSlots().isEmpty()) ? templateSlots().get(0) : ItemStack.EMPTY;
+            if (tmpl == null || tmpl.isEmpty() || !CoinPurseItem.isCoin(tmpl)) return false;
+            for (ItemStack s : costSlots()) {
+                if (s != null && !s.isEmpty() && !CoinPurseItem.isCoin(s)) return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** find a purse anywhere in player's inventory */
+    private static ItemStack findAnyPurse(Player p) {
+        if (p == null) return ItemStack.EMPTY;
+        var inv = p.getInventory();
+        if (inv == null) return ItemStack.EMPTY;
+        for (ItemStack s : inv.items) if (s != null && !s.isEmpty() && s.getItem() instanceof CoinPurseItem) return s;
+        for (ItemStack s : inv.offhand) if (s != null && !s.isEmpty() && s.getItem() instanceof CoinPurseItem) return s;
+        ItemStack main = p.getMainHandItem();
+        if (main != null && !main.isEmpty() && main.getItem() instanceof CoinPurseItem) return main;
+        ItemStack off  = p.getOffhandItem();
+        if (off != null && !off.isEmpty() && off.getItem() instanceof CoinPurseItem) return off;
+        return ItemStack.EMPTY;
+    }
+
+    /** aggregate non-coin costs by Item (ignores NBT) */
+    private static Map<net.minecraft.world.item.Item, Integer> aggregateNonCoin(java.util.List<ItemStack> list) {
+        Map<net.minecraft.world.item.Item, Integer> need = new HashMap<>();
+        if (list == null) return need;
+        for (ItemStack s : list) {
+            if (s == null || s.isEmpty() || CoinPurseItem.isCoin(s)) continue;
+            need.merge(s.getItem(), s.getCount(), Integer::sum);
+        }
+        return need;
+    }
+
+    /** remove required items from player's inventory, returns actually removed (per item) */
+    private static Map<net.minecraft.world.item.Item, Integer> takeFromPlayer(Player p, Map<net.minecraft.world.item.Item, Integer> need) {
+        Map<net.minecraft.world.item.Item, Integer> removed = new HashMap<>();
+        if (p == null || need.isEmpty()) return removed;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.items.size(); i++) {
+            ItemStack st = inv.items.get(i);
+            if (st == null || st.isEmpty()) continue;
+            var it = st.getItem();
+            Integer want = need.get(it);
+            if (want == null || want <= 0) continue;
+            int take = Math.min(st.getCount(), want);
+            if (take > 0) {
+                st.shrink(take);
+                removed.merge(it, take, Integer::sum);
+                need.put(it, want - take);
+            }
+        }
+        // also offhand
+        for (int i = 0; i < inv.offhand.size(); i++) {
+            ItemStack st = inv.offhand.get(i);
+            if (st == null || st.isEmpty()) continue;
+            var it = st.getItem();
+            Integer want = need.get(it);
+            if (want == null || want <= 0) continue;
+            int take = Math.min(st.getCount(), want);
+            if (take > 0) {
+                st.shrink(take);
+                removed.merge(it, take, Integer::sum);
+                need.put(it, want - take);
+            }
+        }
+        return removed;
+    }
+
+    /** add removed items into earnings slots (merge then fill) */
+    private void pushIntoEarnings(Map<net.minecraft.world.item.Item, Integer> removed) {
+        if (removed == null || removed.isEmpty()) return;
+        for (var e : removed.entrySet()) {
+            var item = e.getKey();
+            int left = e.getValue();
+            // merge
+            for (int i = 0; i < earnings.size() && left > 0; i++) {
+                ItemStack s = earnings.get(i);
+                if (!s.isEmpty() && s.getItem() == item && s.getCount() < s.getMaxStackSize()) {
+                    int room = s.getMaxStackSize() - s.getCount();
+                    int put = Math.min(room, left);
+                    s.grow(put);
+                    left -= put;
+                }
+            }
+            // fill
+            for (int i = 0; i < earnings.size() && left > 0; i++) {
+                ItemStack s = earnings.get(i);
+                if (s.isEmpty()) {
+                    int put = Math.min(64, left);
+                    earnings.set(i, new ItemStack(item, put));
+                    left -= put;
+                }
+            }
+            // if still left, drop in world
+            if (left > 0 && level != null && !level.isClientSide) {
+                ItemStack drop = new ItemStack(item, Math.min(64, left));
+                net.minecraft.world.entity.item.ItemEntity ent = new net.minecraft.world.entity.item.ItemEntity(level, getBlockPos().getX()+0.5, getBlockPos().getY()+1.0, getBlockPos().getZ()+0.5, drop);
+                level.addFreshEntity(ent);
+            }
+        }
+    }
+
+    /** Player sells cost items to shop; payout is coins defined by template. */
+    public boolean trySell(ServerPlayer seller) {
+        if (!isSellingMode()) return false;
+
+        // determine required items (non-coin cost slots)
+        Map<net.minecraft.world.item.Item, Integer> need = aggregateNonCoin(costSlots());
+        if (need.isEmpty()) {
+            seller.displayClientMessage(Component.literal("This shop has no item costs set."), true);
+            return false;
+        }
+
+        // check & remove from player inventory
+        Map<net.minecraft.world.item.Item, Integer> copyNeed = new HashMap<>(need);
+        Map<net.minecraft.world.item.Item, Integer> removed = takeFromPlayer(seller, copyNeed);
+
+        // verify all met
+        boolean allSatisfied = true;
+        for (var e : need.entrySet()) {
+            int got = removed.getOrDefault(e.getKey(), 0);
+            if (got < e.getValue()) { allSatisfied = false; break; }
+        }
+        if (!allSatisfied) {
+            // rollback by re-adding removed items
+            for (var e : removed.entrySet()) {
+                if (e.getValue() > 0) seller.getInventory().placeItemBackInInventory(new ItemStack(e.getKey(), e.getValue()));
+            }
+            seller.displayClientMessage(Component.literal("You don't have the required items."), true);
+            return false;
+        }
+
+        // compute payout units from template
+        ItemStack tmpl = (templateSlots() != null && !templateSlots().isEmpty()) ? templateSlots().get(0) : ItemStack.EMPTY;
+        long payUnits = unitsOf(tmpl);
+        if (payUnits <= 0) {
+            seller.displayClientMessage(Component.literal("This shop's payout is not set."), true);
+            return false;
+        }
+
+        // deposit into purse if present, otherwise give stacks
+        ItemStack purse = findAnyPurse(seller);
+        if (purse != ItemStack.EMPTY && purse.getItem() instanceof CoinPurseItem) {
+            CoinPurseItem.addUnits(purse, payUnits);
+        } else {
+            long remaining = payUnits;
+            while (remaining > 0) {
+                ItemStack stack = CoinPurseItem.largestStackFor(remaining, 64);
+                if (stack.isEmpty()) break;
+                seller.getInventory().placeItemBackInInventory(stack);
+                remaining -= CoinPurseItem.unitsFor(stack);
+            }
+        }
+
+        // store the items shop received into earnings
+        pushIntoEarnings(removed);
 
         setChangedAndSync();
         return true;

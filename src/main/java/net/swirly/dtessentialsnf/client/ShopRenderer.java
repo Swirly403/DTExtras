@@ -19,16 +19,20 @@ import net.swirly.dtessentialsnf.item.ModItems;
 
 public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
 
-    // Hovering item
-    private static final float ITEM_Y      = 0.47f;
+    // Hovering template item
+    private static final float ITEM_Y      = 0.52f;
     private static final float ITEM_SCALE  = 0.90f;
 
-    // Cost text (capitalized units P/G/S/C)
-    private static final float TEXT_SCALE    = 0.0105f;
-    private static final float TEXT_Y_OFF    = -0.25f;  // adjust up/down to taste
-    private static final float Z_BIAS        = 0.501f;  // nudge out from face
-    private static final float SIGN_ROLL_DEG = -22.5f;
-    private static final float YAW_OFFSET_DEG = 0f;     // regular shop offset
+    // Overlay (icons + numbers)
+    private static final float TEXT_SCALE      = 0.0105f;
+    private static final float TEXT_Y_OFF      = -0.25f;
+    private static final float TEXT_X_OFF      = -0.05f;  // <--- shift whole overlay a bit LEFT
+    private static final float Z_BIAS          = 0.501f;
+    private static final float SIGN_ROLL_DEG   = -22.5f;
+    private static final float YAW_OFFSET_DEG  = 0f;
+    private static final float ICON_SCALE      = 0.2f;    // your chosen size
+    private static final float ICON_SPACING    = 0.40f;   // default spacing for groups
+    private static final float ICON_TEXT_GAP   = 0.12f;
 
     @Override
     public void render(ShopBlockEntity be, float pt, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
@@ -45,10 +49,6 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
             pose.popPose();
         }
 
-        // --- Price overlay ---
-        long units = computePrice(be);
-        if (units <= 0) return;
-
         Direction facing = resolveFacing(be.getBlockState());
         float yaw = switch (facing) {
             case NORTH -> 180f;
@@ -57,25 +57,94 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
             case EAST  -> -90f;
             default    ->   0f;
         } + YAW_OFFSET_DEG;
-
-        // Fix: E/W faces were reversed relative to model rotation
-        if (facing == Direction.EAST || facing == Direction.WEST) {
-            yaw += 180f;
-        }
-
-        String price = formatUnits(units);
-        Font font = Minecraft.getInstance().font;
+        // keep the E/W correction if that matched your original regular-shop orientation
+        if (facing == Direction.EAST || facing == Direction.WEST) { yaw += 180f; }
 
         pose.pushPose();
         pose.translate(0.5, 0.5 + TEXT_Y_OFF, 0.5);
-        pose.mulPose(Axis.YP.rotationDegrees(yaw));            // face front
-        pose.mulPose(Axis.XP.rotationDegrees(SIGN_ROLL_DEG));  // match sign tilt
-        pose.translate(0.0, 0.0, Z_BIAS);                      // sit on face
-        pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));
+        pose.mulPose(Axis.XP.rotationDegrees(SIGN_ROLL_DEG));
+        pose.translate(0.0, 0.0, Z_BIAS);
+        pose.translate(TEXT_X_OFF, 0.0, 0.0); // <--- nudge left in local sign space
 
-        int w = font.width(price);
-        font.drawInBatch(price, -w / 2f, 0f, 0xFFFFFF, false,
-                pose.last().pose(), buf, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
+        ItemRenderer ir2 = Minecraft.getInstance().getItemRenderer();
+        Font font = Minecraft.getInstance().font;
+
+        // If cost has non-coin items: render those icons + numbers
+        var nonCoins = aggregateNonCoinCosts(be);
+        if (!nonCoins.isEmpty()) {
+            int count = nonCoins.size();
+            float totalWidth = (count - 1) * ICON_SPACING;
+            int idx = 0;
+            var it = nonCoins.entrySet().iterator();
+            while (it.hasNext()) {
+                var e = it.next();
+                ItemStack icon = new ItemStack(e.getKey());
+                int amt = e.getValue();
+                float xoff = -totalWidth / 2f + (idx * ICON_SPACING);
+
+                // icon in FIXED (item-frame style)
+                pose.pushPose();
+                pose.translate(xoff, 0, 0);
+                pose.scale(ICON_SCALE, ICON_SCALE, ICON_SCALE);
+                ir2.renderStatic(icon, ItemDisplayContext.FIXED, light, overlay, pose, buf, be.getLevel(), 0);
+                pose.popPose();
+
+                // number to the RIGHT
+                pose.pushPose();
+                pose.translate(xoff + ICON_TEXT_GAP, 0, 0);
+                pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+                String label = Integer.toString(amt);
+                int w = font.width(label);
+                font.drawInBatch(label, -w/2f, 2f, 0xFFFFFF, false, pose.last().pose(), buf, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
+                pose.popPose();
+
+                idx++;
+            }
+            pose.popPose();
+            return;
+        }
+
+        // Coin cost: show coin ICONS + numbers (tight spacing when exactly two groups)
+        long units = computePriceUnits(be);
+        if (units > 0) {
+            long P = units / 729; units %= 729;
+            long G = units / 81;  units %= 81;
+            long S = units / 9;   long C = units % 9;
+
+            java.util.ArrayList<java.util.AbstractMap.SimpleEntry<ItemStack, Long>> coins = new java.util.ArrayList<>();
+            if (P > 0) coins.add(new java.util.AbstractMap.SimpleEntry<>(new ItemStack(ModItems.PLATINUMCOIN.get()), P));
+            if (G > 0) coins.add(new java.util.AbstractMap.SimpleEntry<>(new ItemStack(ModItems.GOLDCOIN.get()), G));
+            if (S > 0) coins.add(new java.util.AbstractMap.SimpleEntry<>(new ItemStack(ModItems.SILVERCOIN.get()), S));
+            if (C > 0) coins.add(new java.util.AbstractMap.SimpleEntry<>(new ItemStack(ModItems.COPPERCOIN.get()), C));
+
+            int count = coins.size();
+            float spacing = (count == 2) ? 0.28f : (count <= 1 ? 0.0f : 0.40f);
+            float totalWidth = (count - 1) * spacing;
+
+            for (int i = 0; i < count; i++) {
+                var entry = coins.get(i);
+                ItemStack coinIcon = entry.getKey();
+                String numStr = Long.toString(entry.getValue());
+                float xoff = -totalWidth / 2f + (i * spacing);
+
+                // icon in FIXED
+                pose.pushPose();
+                pose.translate(xoff, 0, 0);
+                pose.scale(ICON_SCALE, ICON_SCALE, ICON_SCALE);
+                ir2.renderStatic(coinIcon, ItemDisplayContext.FIXED, light, overlay, pose, buf, be.getLevel(), 0);
+                pose.popPose();
+
+                // number to the RIGHT
+                pose.pushPose();
+                pose.translate(xoff + ICON_TEXT_GAP, 0, 0);
+                pose.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+                int w = font.width(numStr);
+                font.drawInBatch(numStr, -w/2f, 2f, 0xFFFFFF, false, pose.last().pose(), buf, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
+                pose.popPose();
+            }
+        }
+
         pose.popPose();
     }
 
@@ -87,8 +156,20 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
         return ItemStack.EMPTY;
     }
 
-    // Copper=1, Silver=9, Gold=81, Platinum=729
-    private static long computePrice(ShopBlockEntity be) {
+    private static java.util.LinkedHashMap<net.minecraft.world.item.Item, Integer> aggregateNonCoinCosts(ShopBlockEntity be) {
+        java.util.LinkedHashMap<net.minecraft.world.item.Item, Integer> map = new java.util.LinkedHashMap<>();
+        java.util.List<ItemStack> cost;
+        try { cost = be.costSlots(); } catch (Throwable t) { return map; }
+        if (cost == null) return map;
+        for (ItemStack s : cost) {
+            if (s == null || s.isEmpty()) continue;
+            if (net.swirly.dtessentialsnf.item.CoinPurseItem.isCoin(s)) continue;
+            map.merge(s.getItem(), s.getCount(), Integer::sum);
+        }
+        return map;
+    }
+
+    private static long computePriceUnits(ShopBlockEntity be) {
         java.util.List<ItemStack> cost;
         try { cost = be.costSlots(); } catch (Throwable t) { return 0L; }
         if (cost == null) return 0L;
@@ -104,24 +185,14 @@ public class ShopRenderer implements BlockEntityRenderer<ShopBlockEntity> {
         return total;
     }
 
-    private static String formatUnits(long u) {
-        if (u <= 0) return "0C";
-        long P = u / 729; u %= 729;
-        long G = u / 81;  u %= 81;
-        long S = u / 9;   long C = u % 9;
-        StringBuilder sb = new StringBuilder();
-        if (P > 0) sb.append(P).append("P ");
-        if (G > 0) sb.append(G).append("G ");
-        if (S > 0) sb.append(S).append("S ");
-        if (C > 0 || sb.length() == 0) sb.append(C).append("C");
-        return sb.toString().trim();
+    private static Property<Direction> facingProp(BlockState state) {
+        if (state.hasProperty(ShopBlock.FACING)) return ShopBlock.FACING;
+        if (state.hasProperty(ShopBlockCreative.FACING)) return ShopBlockCreative.FACING;
+        return null;
     }
 
-    /** Pulls FACING from either regular or creative shop block */
     private static Direction resolveFacing(BlockState state) {
-        Property<Direction> prop = null;
-        if (state.hasProperty(ShopBlock.FACING)) prop = ShopBlock.FACING;
-        else if (state.hasProperty(ShopBlockCreative.FACING)) prop = ShopBlockCreative.FACING;
-        return (prop != null) ? state.getValue(prop) : Direction.NORTH;
+        var prop = facingProp(state);
+        return (prop != null) ? state.getValue((Property<Direction>)prop) : Direction.NORTH;
     }
 }

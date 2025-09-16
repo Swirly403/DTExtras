@@ -7,7 +7,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -31,12 +30,11 @@ import net.swirly.dtessentialsnf.blockentity.ShopBlockEntity;
 import net.swirly.dtessentialsnf.item.CoinPurseItem;
 
 public class ShopBlock extends BaseEntityBlock {
-
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
-
     public static final MapCodec<ShopBlock> CODEC = simpleCodec(ShopBlock::new);
-    public MapCodec<ShopBlock> codec() { return CODEC; }
+    @Override public MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
 
+    // EXACTLY like the original: inset by 1px on X/Z, 6px tall slab.
     private static final VoxelShape SHAPE = Shapes.box(1/16.0, 0.0, 1/16.0, 15/16.0, 6/16.0, 15/16.0);
 
     public ShopBlock(Properties props) {
@@ -60,27 +58,20 @@ public class ShopBlock extends BaseEntityBlock {
         return s.rotate(m.getRotation(s.getValue(FACING)));
     }
 
-    public VoxelShape getShape(BlockState s, BlockGetter g, BlockPos p, CollisionContext c) {
-        return SHAPE;
-    }
-
-    // leave no @Override annotations here to avoid mapping mismatches
+    // keep these WITHOUT @Override to match your original mappings
+    public VoxelShape getShape(BlockState s, BlockGetter g, BlockPos p, CollisionContext c) { return SHAPE; }
     public VoxelShape getCollisionShape(BlockState s, BlockGetter g, BlockPos p, CollisionContext c) { return SHAPE; }
     public VoxelShape getOcclusionShape(BlockState s, BlockGetter g, BlockPos p) { return Shapes.empty(); }
 
+    @Override
     public RenderShape getRenderShape(BlockState s) { return RenderShape.MODEL; }
 
-    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new ShopBlockEntity(pos, state); }
-
-    public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
-        if (!level.isClientSide && placer instanceof Player p) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof ShopBlockEntity shop) {
-                shop.setOwner(p.getUUID());
-            }
-        }
-        super.setPlacedBy(level, pos, state, placer, stack);
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState s) {
+        return new ShopBlockEntity(pos, s);
     }
+
+    // ---------------- interaction ----------------
 
     public InteractionResult use(BlockState state, Level level, BlockPos pos,
                                  Player player, InteractionHand hand, BlockHitResult hit) {
@@ -97,7 +88,14 @@ public class ShopBlock extends BaseEntityBlock {
 
         if (shop.isOwner(player)) {
             player.openMenu(shop);
+            shop.setChangedAndSync();
             return InteractionResult.CONSUME;
+        }
+
+        // Selling mode: template is coins & cost has non-coin items
+        if (player instanceof ServerPlayer sp && shop.isSellingMode()) {
+            boolean ok = shop.trySell(sp);
+            return ok ? InteractionResult.CONSUME : InteractionResult.PASS;
         }
 
         ItemStack held = player.getItemInHand(hand);
@@ -109,7 +107,7 @@ public class ShopBlock extends BaseEntityBlock {
             return ok ? InteractionResult.CONSUME : InteractionResult.PASS;
         }
 
-        player.displayClientMessage(Component.literal("Only the owner can configure this shop. Use coins or a purse to buy."), true);
+        player.displayClientMessage(Component.literal("Only the owner can configure this shop. Use coins/purse to buy, or follow item costs to sell."), true);
         return InteractionResult.CONSUME;
     }
 }
