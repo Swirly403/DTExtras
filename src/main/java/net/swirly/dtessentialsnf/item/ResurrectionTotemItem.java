@@ -14,10 +14,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.swirly.dtessentialsnf.lives.LivesApi;
+import net.swirly.dtessentialsnf.net.ResurrectionOfferPayload;
 
 public class ResurrectionTotemItem extends Item {
-    public ResurrectionTotemItem(Properties props) {
-        super(props.stacksTo(1));
+    public ResurrectionTotemItem(Properties properties) {
+        super(properties.stacksTo(1));
     }
 
     @Override
@@ -26,46 +27,48 @@ public class ResurrectionTotemItem extends Item {
         if (level.isClientSide) return InteractionResultHolder.pass(stack);
         ServerPlayer sp = (ServerPlayer) player;
 
-        // target name comes from the display name (anvil-rename)
-        String targetName = stack.getHoverName().getString().trim();
-        ServerPlayer target = sp.server.getPlayerList().getPlayerByName(targetName);
+        // Find ANY dead/spectator player in the server (not just nearby)
+        ServerPlayer target = findAnyDeadOrSpectator(sp);
         if (target == null) {
-            sp.displayClientMessage(Component.literal("Target is not online. Cannot revive now.")
-                    .withStyle(ChatFormatting.RED), true);
+            sp.displayClientMessage(Component.literal("No dead players are online.").withStyle(ChatFormatting.RED), true);
             return InteractionResultHolder.fail(stack);
         }
 
-        if (LivesApi.get(target) > 0) {
-            sp.displayClientMessage(Component.literal(target.getGameProfile().getName() + " already has lives.")
-                    .withStyle(ChatFormatting.YELLOW), true);
-            return InteractionResultHolder.fail(stack);
-        }
-
-        // Play custom item-activation animation using THIS item's texture/model
+        // Totem pop + sound on the user
+        sp.awardStat(Stats.ITEM_USED.get(this));
         TotemAnimationHelper.playTotemAnimation(sp, stack);
+        level.playSound(null, sp.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0F, 1.0F);
 
-        // Consume & sfx
-        stack.shrink(1);
-        player.awardStat(Stats.ITEM_USED.get(this));
-        level.playSound(null, sp.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 1.0f);
+        // Consume (unless creative)
+        if (!sp.getAbilities().instabuild) stack.shrink(1);
 
-        // Apply revive
-        LivesApi.set(target, 1);
-        if (target.gameMode.getGameModeForPlayer() == GameType.SPECTATOR) {
-            target.setGameMode(GameType.SURVIVAL);
-        }
-
-        target.displayClientMessage(Component.literal("You have been revived and now have 1 life.")
-                .withStyle(ChatFormatting.GREEN), true);
-        sp.displayClientMessage(Component.literal("Revived " + target.getGameProfile().getName() + " to 1 life.")
-                .withStyle(ChatFormatting.GREEN), true);
+        // Send offer to target — target chooses spawn vs reviver TP; we do NOT revive yet
+        target.displayClientMessage(
+                Component.literal(sp.getGameProfile().getName() + " is offering to revive you.").withStyle(ChatFormatting.GOLD),
+                true
+        );
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                target, new ResurrectionOfferPayload(sp.getUUID(), sp.getGameProfile().getName())
+        );
+        sp.displayClientMessage(
+                Component.literal("Waiting for " + target.getGameProfile().getName() + " to choose where to revive.")
+                        .withStyle(ChatFormatting.GRAY),
+                true
+        );
 
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
-    // Always render enchantment glint
-    @Override
-    public boolean isFoil(ItemStack stack) {
-        return true;
+    private ServerPlayer findAnyDeadOrSpectator(ServerPlayer invoker) {
+        // Prefer: anyone in spectator or with <=0 lives, excluding invoker
+        for (ServerPlayer p : invoker.server.getPlayerList().getPlayers()) {
+            if (p == invoker) continue;
+            GameType gt = p.gameMode.getGameModeForPlayer();
+            if (gt == GameType.SPECTATOR || LivesApi.get(p) <= 0) return p;
+        }
+        return null;
     }
+
+    @Override
+    public boolean isFoil(ItemStack stack) { return true; }
 }

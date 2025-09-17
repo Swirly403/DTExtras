@@ -26,6 +26,7 @@ import net.swirly.dtessentialsnf.item.ModItems;
 import net.swirly.dtessentialsnf.loot.ModLootInjection;
 import net.swirly.dtessentialsnf.menu.ModMenus;
 import net.swirly.dtessentialsnf.net.ModNetworking;
+import net.swirly.dtessentialsnf.debug.ResurrectionDebug; // <-- add debug hook import
 import org.slf4j.Logger;
 
 @Mod(DTEssentials.MODID)
@@ -51,6 +52,9 @@ public class DTEssentials {
 
         // config
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+
+        // --- resurrection singleplayer test command (/revive_offer_here)
+        ResurrectionDebug.init();
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
