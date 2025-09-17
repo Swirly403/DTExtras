@@ -13,8 +13,8 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
     private static final ResourceLocation SLOT_SPRITE =
             ResourceLocation.withDefaultNamespace("container/slot");
 
-    private static final int LABEL_BUMP_COST = 40;
-    private static final int LABEL_BUMP_EARN = 40;
+    private static final int LABEL_BUMP_COST = 26;
+    private static final int LABEL_BUMP_EARN = 26;
 
     private static final Component TITLE_TEMPLATE = Component.literal("Template");
     private static final Component TITLE_STOCK    = Component.literal("Stock");

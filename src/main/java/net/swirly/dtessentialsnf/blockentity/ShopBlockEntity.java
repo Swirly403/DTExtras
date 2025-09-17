@@ -34,9 +34,9 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
     private static final String NBT_EARNINGS  = "Earnings";
 
     private final NonNullList<ItemStack> template  = NonNullList.withSize(1, ItemStack.EMPTY);
-    private final NonNullList<ItemStack> stock     = NonNullList.withSize(9, ItemStack.EMPTY);
-    private final NonNullList<ItemStack> cost      = NonNullList.withSize(9, ItemStack.EMPTY);
-    private final NonNullList<ItemStack> earnings  = NonNullList.withSize(9, ItemStack.EMPTY);
+    private final NonNullList<ItemStack> stock     = NonNullList.withSize(8, ItemStack.EMPTY);
+    private final NonNullList<ItemStack> cost      = NonNullList.withSize(2, ItemStack.EMPTY);
+    private final NonNullList<ItemStack> earnings  = NonNullList.withSize(8, ItemStack.EMPTY);
 
     private UUID owner;
 
