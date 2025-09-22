@@ -31,6 +31,7 @@ public class ModCreativeModeTabs {
                                 out.accept(ModItems.TOTEM_OF_VITALITY);
                                 out.accept(ModItems.POSSUM);
                                 out.accept(ModItems.DINO);
+                                out.accept(ModItems.EMERALD_APPLE);
                                 out.accept(ModItems.COIN_PURSE);
 
                                 // blocks

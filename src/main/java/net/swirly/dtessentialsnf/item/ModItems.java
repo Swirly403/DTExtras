@@ -34,7 +34,8 @@ public class ModItems {
 
     public static final DeferredItem<Item> COIN_PURSE = ITEMS.register("coin_purse",
             () -> new CoinPurseItem(new Item.Properties().stacksTo(1)));
-
+    public static final DeferredItem<Item> EMERALD_APPLE = ITEMS.register("emerald_apple",
+            () -> new EmeraldAppleItem(new Item.Properties()));
 
     public static void register(IEventBus eventBus) {
         ITEMS.register(eventBus);
