@@ -29,7 +29,7 @@ import java.util.UUID;
  *   0 -> Respawn at Reviver (teleport to reviver's position/level)
  *   1 -> Respawn at World Spawn
  */
-@EventBusSubscriber(modid = DTEssentials.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.DEDICATED_SERVER)
+@EventBusSubscriber(modid = DTEssentials.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class ModNetworking {
     private ModNetworking() {}
 
@@ -41,23 +41,44 @@ public final class ModNetworking {
         reg.playToServer(PurseDepositAllPayload.TYPE,    PurseDepositAllPayload.STREAM_CODEC,    ModNetworking::handlePurseDepositAllOnServer);
         reg.playToServer(PurseWithdrawPayload.TYPE,      PurseWithdrawPayload.STREAM_CODEC,      ModNetworking::handlePurseWithdrawOnServer);
         reg.playToServer(ResurrectionChoicePayload.TYPE, ResurrectionChoicePayload.STREAM_CODEC, ModNetworking::handleResurrectionChoiceOnServer);
-
-        // ==== SERVER -> CLIENT (server must register channels; handlers are NO-OP here) ====
-        reg.playToClient(ResurrectionOfferPayload.TYPE, ResurrectionOfferPayload.STREAM_CODEC, ModNetworking::noopClientbound);
-        reg.playToClient(TotemAnimPayload.TYPE,         TotemAnimPayload.STREAM_CODEC,         ModNetworking::noopClientbound);
     }
+
 
     // ---------- C->S handlers ----------
 
     private static void handlePurseDepositAllOnServer(final PurseDepositAllPayload payload, final IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            // TODO: implement your purse-deposit server logic
+            final ServerPlayer sp = (ServerPlayer) ctx.player();
+            if (sp == null || sp.containerMenu == null) return;
+            int slotId = payload.slotId();
+            if (slotId < 0 || slotId >= sp.containerMenu.slots.size()) return;
+            var slot = sp.containerMenu.getSlot(slotId);
+            if (slot == null) return;
+            var st = slot.getItem();
+            if (!(st.getItem() instanceof net.swirly.dtessentialsnf.item.CoinPurseItem)) return;
+
+            net.swirly.dtessentialsnf.item.CoinPurseItem.depositAllFromInventory(st, sp);
+            sp.containerMenu.broadcastChanges();
         });
     }
 
     private static void handlePurseWithdrawOnServer(final PurseWithdrawPayload payload, final IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            // TODO: implement your purse-withdraw server logic
+            final ServerPlayer sp = (ServerPlayer) ctx.player();
+            if (sp == null || sp.containerMenu == null) return;
+            int slotId = payload.slotId();
+            if (slotId < 0 || slotId >= sp.containerMenu.slots.size()) return;
+            var slot = sp.containerMenu.getSlot(slotId);
+            if (slot == null) return;
+            var st = slot.getItem();
+            if (!(st.getItem() instanceof net.swirly.dtessentialsnf.item.CoinPurseItem)) return;
+
+            if (payload.all()) {
+                net.swirly.dtessentialsnf.item.CoinPurseItem.withdrawAll(st, sp);
+            } else {
+                net.swirly.dtessentialsnf.item.CoinPurseItem.withdrawOneStack(st, sp);
+            }
+            sp.containerMenu.broadcastChanges();
         });
     }
 

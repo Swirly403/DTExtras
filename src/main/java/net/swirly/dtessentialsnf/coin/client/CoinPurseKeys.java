@@ -12,24 +12,61 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.swirly.dtessentialsnf.DTEssentials;
 import net.swirly.dtessentialsnf.item.CoinPurseItem;
 import net.swirly.dtessentialsnf.net.PurseDepositAllPayload;
 import net.swirly.dtessentialsnf.net.PurseWithdrawPayload;
 import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
+/**
+ * Client-only hotkeys for the Coin Purse while hovering it in an inventory/container screen.
+ * Three editable bindings:
+ *  - withdraw_one (default C)
+ *  - withdraw_all (default A)
+ *  - deposit_all  (default unbound)
+ *
+ * Raw GUI fallback keeps legacy behavior: C, A, and Shift+A.
+ */
 @EventBusSubscriber(modid = DTEssentials.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class CoinPurseKeys {
     private CoinPurseKeys() {}
 
     private static final String CAT = "key.categories.inventory";
-    public static final KeyMapping WITHDRAW_ONE = new KeyMapping("key.dtessentialsnf.purse.withdraw_one", GLFW.GLFW_KEY_C, CAT);
-    public static final KeyMapping WITHDRAW_ALL = new KeyMapping("key.dtessentialsnf.purse.withdraw_all", GLFW.GLFW_KEY_A, CAT);
+
+    /** C = withdraw one (from hovered coin purse) */
+    public static final KeyMapping WITHDRAW_ONE = new KeyMapping(
+            "key.dtessentialsnf.purse.withdraw_one",
+            KeyConflictContext.GUI,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_C,
+            CAT
+    );
+
+    /** A = withdraw all */
+    public static final KeyMapping WITHDRAW_ALL = new KeyMapping(
+            "key.dtessentialsnf.purse.withdraw_all",
+            KeyConflictContext.GUI,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_A,
+            CAT
+    );
+
+    /** (Unbound by default) deposit all coins from inventory into the purse */
+    public static final KeyMapping DEPOSIT_ALL = new KeyMapping(
+            "key.dtessentialsnf.purse.deposit_all",
+            KeyConflictContext.GUI,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_UNKNOWN,
+            CAT
+    );
 
     @SubscribeEvent
     public static void registerKeys(RegisterKeyMappingsEvent e) {
         e.register(WITHDRAW_ONE);
         e.register(WITHDRAW_ALL);
+        e.register(DEPOSIT_ALL);
     }
 
     /** Compute the slotId (index into menu.slots) for the currently hovered slot. */
@@ -66,11 +103,8 @@ public final class CoinPurseKeys {
                 e.setCanceled(true);
             }
         }
-    }
 
-    // ---- Primary path: key mappings + client tick ----
-    @EventBusSubscriber(modid = DTEssentials.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
-    public static class TickBus {
+        // Also poll the KeyMappings each client tick so users can rebind them.
         @SubscribeEvent
         public static void onClientTick(ClientTickEvent.Post e) {
             Minecraft mc = Minecraft.getInstance();
@@ -91,8 +125,10 @@ public final class CoinPurseKeys {
                 con.send(new PurseWithdrawPayload(slotId, false));
             }
             if (WITHDRAW_ALL.consumeClick()) {
-                if (Screen.hasShiftDown()) con.send(new PurseDepositAllPayload(slotId));
-                else                       con.send(new PurseWithdrawPayload(slotId, true));
+                con.send(new PurseWithdrawPayload(slotId, true));
+            }
+            if (DEPOSIT_ALL.consumeClick()) {
+                con.send(new PurseDepositAllPayload(slotId));
             }
         }
     }

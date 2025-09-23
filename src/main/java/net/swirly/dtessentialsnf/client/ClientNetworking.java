@@ -27,10 +27,6 @@ public final class ClientNetworking {
         reg.playToClient(TotemAnimPayload.TYPE, TotemAnimPayload.STREAM_CODEC,
                 ClientNetworking::handleTotemAnimOnClient);
 
-        // C -> S (client registers channels too; no-op handlers)
-        reg.playToServer(PurseDepositAllPayload.TYPE,    PurseDepositAllPayload.STREAM_CODEC,    ClientNetworking::noopServerbound);
-        reg.playToServer(PurseWithdrawPayload.TYPE,      PurseWithdrawPayload.STREAM_CODEC,      ClientNetworking::noopServerbound);
-        reg.playToServer(ResurrectionChoicePayload.TYPE, ResurrectionChoicePayload.STREAM_CODEC, ClientNetworking::noopServerbound);
     }
 
     private static void handleResurrectionOfferOnClient(final ResurrectionOfferPayload payload, final IPayloadContext ctx) {
