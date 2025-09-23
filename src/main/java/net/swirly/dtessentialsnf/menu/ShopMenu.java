@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.swirly.dtessentialsnf.blockentity.ShopBlockEntity;
+import net.swirly.dtessentialsnf.blockentity.ShopBlockEntityCreative;
 
 public class ShopMenu extends AbstractContainerMenu {
 
@@ -117,7 +118,13 @@ public class ShopMenu extends AbstractContainerMenu {
     private static ShopBlockEntity resolveFromBuf(Inventory inv, BlockPos pos) {
         Level level = inv.player.level();
         BlockEntity be = level.getBlockEntity(pos);
-        return (be instanceof ShopBlockEntity s) ? s : null;
+        if (be instanceof ShopBlockEntity s) {
+            return s;
+        }
+        if (be instanceof ShopBlockEntityCreative c) {
+            return new CreativeAdapter(c);
+        }
+        return null;
     }
 
     /* ---------------- helpers ---------------- */
@@ -203,5 +210,27 @@ public class ShopMenu extends AbstractContainerMenu {
             slot.onTake(player, stack);
         }
         return ret;
+    }
+
+
+    // Client-side adapter so the menu can operate with a creative shop BE over the network path
+    private static final class CreativeAdapter extends ShopBlockEntity {
+        private final ShopBlockEntityCreative base;
+        private final NonNullList<ItemStack> emptyStock    = NonNullList.withSize(8, ItemStack.EMPTY);
+        private final NonNullList<ItemStack> emptyEarnings = NonNullList.withSize(8, ItemStack.EMPTY);
+
+        CreativeAdapter(ShopBlockEntityCreative base) {
+            super(base.getBlockPos(), base.getBlockState());
+            this.base = base;
+        }
+
+        @Override public boolean isOwner(Player p)               { return base.isOwner(p); }
+        @Override public void setOwner(java.util.UUID id)        { base.setOwner(id); }
+        @Override public NonNullList<ItemStack> templateSlots()  { return base.templateSlots(); }
+        @Override public NonNullList<ItemStack> costSlots()      { return base.costSlots(); }
+        @Override public NonNullList<ItemStack> stockSlots()     { return emptyStock; }
+        @Override public NonNullList<ItemStack> earningsSlots()  { return emptyEarnings; }
+        @Override public ItemStack getRenderTemplate()           { return base.getRenderTemplate(); }
+        @Override public void setChangedAndSync()                { base.setChangedAndSync(); }
     }
 }
