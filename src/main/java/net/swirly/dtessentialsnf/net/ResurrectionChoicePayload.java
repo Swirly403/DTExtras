@@ -6,23 +6,26 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.swirly.dtessentialsnf.DTEssentials;
 
-import java.util.UUID;
+/**
+ * Client -> Server: player picked a resurrection option.
+ * Keep it dead simple: send the chosen index (0..n-1).
+ */
+public record ResurrectionChoicePayload(int choiceIndex) implements CustomPacketPayload {
 
-public record ResurrectionChoicePayload(UUID reviver, int choice) implements CustomPacketPayload {
-    public static final int TO_REVIVER = 0;
-    public static final int TO_SPAWN   = 1;
+    public static final CustomPacketPayload.Type<ResurrectionChoicePayload> TYPE =
+            new CustomPacketPayload.Type<>(
+                    // 1.20.5+/1.21 style ctor; if mappings lack this, swap to ResourceLocation.parse(...)
+                    ResourceLocation.fromNamespaceAndPath(DTEssentials.MODID, "resurrection_choice")
+            );
 
-    public static final Type<ResurrectionChoicePayload> TYPE =
-            new Type<>(ResourceLocation.parse(DTEssentials.MODID + ":resurrection_choice"));
-
-    public static final StreamCodec<FriendlyByteBuf, ResurrectionChoicePayload> CODEC = StreamCodec.of(
-            (buf, p) -> {
-                buf.writeUUID(p.reviver);
-                buf.writeVarInt(p.choice);
-            },
-            buf -> new ResurrectionChoicePayload(buf.readUUID(), buf.readVarInt())
-    );
+    public static final StreamCodec<FriendlyByteBuf, ResurrectionChoicePayload> STREAM_CODEC =
+            StreamCodec.of(
+                    (buf, p) -> buf.writeVarInt(p.choiceIndex),
+                    buf -> new ResurrectionChoicePayload(buf.readVarInt())
+            );
 
     @Override
-    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

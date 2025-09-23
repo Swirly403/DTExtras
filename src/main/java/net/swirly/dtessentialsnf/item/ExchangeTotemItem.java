@@ -51,8 +51,9 @@ public class ExchangeTotemItem extends Item {
             return InteractionResultHolder.fail(stack);
         }
 
-        // Play activation using this item's model/texture
-        TotemAnimationHelper.playTotemAnimation(sp, stack);
+        // Play activation using THIS item's model/texture (send the actual stack)
+        TotemAnimationHelper.playFor(sp, stack);
+        TotemAnimationHelper.playFor(target, stack);
 
         // Consume & SFX
         stack.shrink(1);

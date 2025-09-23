@@ -6,18 +6,31 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.swirly.dtessentialsnf.DTEssentials;
 
-public record PurseWithdrawPayload(int slot, boolean all) implements CustomPacketPayload {
-    public static final Type<PurseWithdrawPayload> TYPE =
-            new Type<>(ResourceLocation.parse(DTEssentials.MODID + ":purse_withdraw"));
+/**
+ * Client -> Server: Withdraw from purse.
+ * Fields:
+ * - slotId: which slot to yank from
+ * - all: whether to withdraw the whole stack/amount from that slot
+ */
+public record PurseWithdrawPayload(int slotId, boolean all) implements CustomPacketPayload {
 
-    public static final StreamCodec<FriendlyByteBuf, PurseWithdrawPayload> CODEC = StreamCodec.of(
-            (buf, p) -> {
-                buf.writeVarInt(p.slot);
-                buf.writeBoolean(p.all);
-            },
-            buf -> new PurseWithdrawPayload(buf.readVarInt(), buf.readBoolean())
-    );
+    public static final CustomPacketPayload.Type<PurseWithdrawPayload> TYPE =
+            new CustomPacketPayload.Type<>(
+                    // 1.20.5+/1.21 style; swap to ResourceLocation.parse(...) if needed
+                    ResourceLocation.fromNamespaceAndPath(DTEssentials.MODID, "purse_withdraw")
+            );
+
+    public static final StreamCodec<FriendlyByteBuf, PurseWithdrawPayload> STREAM_CODEC =
+            StreamCodec.of(
+                    (buf, p) -> {
+                        buf.writeVarInt(p.slotId);
+                        buf.writeBoolean(p.all);
+                    },
+                    buf -> new PurseWithdrawPayload(buf.readVarInt(), buf.readBoolean())
+            );
 
     @Override
-    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

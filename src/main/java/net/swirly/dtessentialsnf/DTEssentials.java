@@ -10,7 +10,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent; // <-- use this
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -25,8 +25,7 @@ import net.swirly.dtessentialsnf.item.ModCreativeModeTabs;
 import net.swirly.dtessentialsnf.item.ModItems;
 import net.swirly.dtessentialsnf.loot.ModLootInjection;
 import net.swirly.dtessentialsnf.menu.ModMenus;
-import net.swirly.dtessentialsnf.net.ModNetworking;
-import net.swirly.dtessentialsnf.debug.ResurrectionDebug; // <-- add debug hook import
+import net.swirly.dtessentialsnf.debug.ResurrectionDebug;
 import org.slf4j.Logger;
 
 @Mod(DTEssentials.MODID)
@@ -38,7 +37,8 @@ public class DTEssentials {
         // lifecycle
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::addCreative);
-        modEventBus.addListener(ModNetworking::register); // payloads
+        // DO NOT manually register payloads here; @EventBusSubscriber handles it.
+        // modEventBus.addListener(ModNetworking::register);
 
         // forge bus
         NeoForge.EVENT_BUS.register(this);
@@ -53,7 +53,7 @@ public class DTEssentials {
         // config
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
 
-        // --- resurrection singleplayer test command (/revive_offer_here)
+        // debug hook
         ResurrectionDebug.init();
     }
 

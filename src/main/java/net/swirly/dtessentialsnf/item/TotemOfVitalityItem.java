@@ -38,8 +38,9 @@ public class TotemOfVitalityItem extends Item {
         int after = Math.min(MAX_LIVES, current + 1);
         LivesApi.set(sp, after);
 
-        // Play the totem animation using THIS item's texture
+        // Play the totem animation using THIS item's texture (send the stack!)
         sp.connection.send(new TotemAnimPayload(stack.copy()));
+
         level.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0F, 1.0F);
 
         // Consume (don’t consume in creative)
