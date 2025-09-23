@@ -15,9 +15,7 @@ import net.swirly.dtessentialsnf.resurrection.ResurrectionOffers;
 public final class ResurrectionDebug {
     private ResurrectionDebug() {}
 
-    public static void init() {
-        NeoForge.EVENT_BUS.addListener(ResurrectionDebug::onRegisterCommands);
-    }
+    public static void init() { NeoForge.EVENT_BUS.addListener(ResurrectionDebug::onRegisterCommands); }
 
     private static void onRegisterCommands(final RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> cmd = Commands.literal("revive_offer_here")
@@ -25,7 +23,6 @@ public final class ResurrectionDebug {
                 .executes(ctx -> {
                     ServerPlayer self = ctx.getSource().getPlayerOrException();
 
-                    // ✅ Gate: only show if you have 0 lives
                     if (LivesApi.get(self) > 0) {
                         ctx.getSource().sendSystemMessage(Component.literal("You already have lives; no resurrection needed."));
                         return 0;
@@ -33,7 +30,7 @@ public final class ResurrectionDebug {
 
                     PacketDistributor.sendToPlayer(
                             self,
-                            new ResurrectionOfferPayload(ResurrectionOffers.standardChoices(self))
+                            new ResurrectionOfferPayload(self.getUUID(), ResurrectionOffers.standardChoices(self))
                     );
 
                     ctx.getSource().sendSystemMessage(Component.literal("Resurrection offer sent (2 options)."));
@@ -43,14 +40,11 @@ public final class ResurrectionDebug {
         event.getDispatcher().register(cmd);
     }
 
-    public static void sendOfferTo(ServerPlayer target) {
-        if (LivesApi.get(target) > 0) {
-            // silently ignore; or message the admin/sender where you call this
-            return;
-        }
+    public static void sendOfferTo(ServerPlayer target, ServerPlayer reviver) {
+        if (LivesApi.get(target) > 0) return;
         PacketDistributor.sendToPlayer(
                 target,
-                new ResurrectionOfferPayload(ResurrectionOffers.standardChoices(target))
+                new ResurrectionOfferPayload(reviver.getUUID(), ResurrectionOffers.standardChoices(target))
         );
     }
 }

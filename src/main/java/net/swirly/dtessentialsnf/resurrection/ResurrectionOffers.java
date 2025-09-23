@@ -4,13 +4,14 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
 
+/** Single source of truth for resurrection UI choices. */
 public final class ResurrectionOffers {
     private ResurrectionOffers() {}
 
-    /** Standard two-option UI used everywhere. */
+    /** Always return the standard two-choice menu, matching server behavior. */
     public static List<String> standardChoices(ServerPlayer player) {
-        // you can make this dynamic later (e.g., hide "Bed" if no bed),
-        // but keeping it constant matches your debug menu exactly.
-        return List.of("Respawn at Bed", "Respawn at World Spawn");
+        // 0 -> "Respawn at Reviver" (teleport to the reviver)
+        // 1 -> "Respawn at World Spawn"
+        return List.of("Respawn at Reviver", "Respawn at World Spawn");
     }
 }

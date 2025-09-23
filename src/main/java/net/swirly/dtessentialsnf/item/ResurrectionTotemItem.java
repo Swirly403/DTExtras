@@ -21,10 +21,9 @@ public class ResurrectionTotemItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (level.isClientSide) return InteractionResultHolder.pass(stack);
-
         ServerPlayer sp = (ServerPlayer) player;
 
-        // example targeting: use renamed display name on the item
+        // Example target selection (by item name). Replace with your targeting logic.
         String targetName = stack.getHoverName().getString().trim();
         ServerPlayer target = sp.server.getPlayerList().getPlayerByName(targetName);
         if (target == null) {
@@ -32,27 +31,30 @@ public class ResurrectionTotemItem extends Item {
             return InteractionResultHolder.fail(stack);
         }
 
-        // only resurrect players with 0 lives
+        // Only offer to zero-life players
         if (LivesApi.get(target) > 0) {
             sp.displayClientMessage(Component.literal(target.getGameProfile().getName() + " already has lives; cannot resurrect.")
                     .withStyle(ChatFormatting.YELLOW), true);
             return InteractionResultHolder.fail(stack);
         }
 
-        // send the standard two-option offer
+        // Send offer (includes REVIVER UUID)
         PacketDistributor.sendToPlayer(
                 target,
-                new ResurrectionOfferPayload(ResurrectionOffers.standardChoices(target))
+                new ResurrectionOfferPayload(sp.getUUID(), ResurrectionOffers.standardChoices(target))
         );
+
+        // Consume the totem (don’t in creative)
+        if (!sp.getAbilities().instabuild) {
+            stack.shrink(1);
+        }
+
         sp.displayClientMessage(Component.literal("Sent a resurrection offer to " + target.getGameProfile().getName() + ".")
                 .withStyle(ChatFormatting.GREEN), true);
 
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
-    // ✨ force the enchantment glint (client-side visual)
     @Override
-    public boolean isFoil(ItemStack stack) {
-        return true;
-    }
+    public boolean isFoil(ItemStack stack) { return true; } // glint
 }

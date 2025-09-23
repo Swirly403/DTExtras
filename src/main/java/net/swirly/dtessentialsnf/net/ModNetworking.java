@@ -1,51 +1,63 @@
 package net.swirly.dtessentialsnf.net;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.phys.Vec3;
+
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
 import net.swirly.dtessentialsnf.DTEssentials;
 import net.swirly.dtessentialsnf.lives.LivesApi;
 
-import java.util.Optional;
+import java.util.UUID;
 
-@EventBusSubscriber(modid = DTEssentials.MODID, bus = EventBusSubscriber.Bus.MOD)
+/**
+ * Server-side networking:
+ * - Registers C->S handlers (real)
+ * - Registers S->C payload types as no-ops so channels exist during handshake
+ * Choice meanings:
+ *   0 -> Respawn at Reviver (teleport to reviver's position/level)
+ *   1 -> Respawn at World Spawn
+ */
+@EventBusSubscriber(modid = DTEssentials.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.DEDICATED_SERVER)
 public final class ModNetworking {
     private ModNetworking() {}
 
     @SubscribeEvent
     public static void register(final RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar reg = event.registrar(DTEssentials.MODID).versioned("1");
+        final PayloadRegistrar reg = event.registrar(DTEssentials.MODID).versioned("1");
 
-        // CLIENT -> SERVER
+        // ==== CLIENT -> SERVER (real handlers) ====
         reg.playToServer(PurseDepositAllPayload.TYPE,    PurseDepositAllPayload.STREAM_CODEC,    ModNetworking::handlePurseDepositAllOnServer);
         reg.playToServer(PurseWithdrawPayload.TYPE,      PurseWithdrawPayload.STREAM_CODEC,      ModNetworking::handlePurseWithdrawOnServer);
         reg.playToServer(ResurrectionChoicePayload.TYPE, ResurrectionChoicePayload.STREAM_CODEC, ModNetworking::handleResurrectionChoiceOnServer);
-        // SERVER -> CLIENT are in ClientNetworking (Dist.CLIENT)
+
+        // ==== SERVER -> CLIENT (server must register channels; handlers are NO-OP here) ====
+        reg.playToClient(ResurrectionOfferPayload.TYPE, ResurrectionOfferPayload.STREAM_CODEC, ModNetworking::noopClientbound);
+        reg.playToClient(TotemAnimPayload.TYPE,         TotemAnimPayload.STREAM_CODEC,         ModNetworking::noopClientbound);
     }
+
+    // ---------- C->S handlers ----------
 
     private static void handlePurseDepositAllOnServer(final PurseDepositAllPayload payload, final IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            // TODO: server-side purse deposit logic
+            // TODO: implement your purse-deposit server logic
         });
     }
 
     private static void handlePurseWithdrawOnServer(final PurseWithdrawPayload payload, final IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            // TODO: server-side withdraw logic
+            // TODO: implement your purse-withdraw server logic
         });
     }
 
@@ -53,27 +65,35 @@ public final class ModNetworking {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
 
-            // Only resurrect zero-life players
-            if (LivesApi.get(sp) > 0) return;
-
-            // 0 = Bed (fallback if invalid); 1 = World spawn; default -> fallback
+            // ----- Where to spawn -----
             if (payload.choiceIndex() == 0) {
-                respawnAtBedOrFallback(sp);
+                // Spawn at reviver
+                final UUID reviverId = payload.reviverId();
+                final ServerPlayer rev = sp.server.getPlayerList().getPlayer(reviverId);
+                if (rev != null) {
+                    teleport(sp, rev.serverLevel(), rev.position());
+                } else {
+                    // Reviver offline? Fallback to world spawn.
+                    respawnAtWorldSpawn(sp);
+                }
             } else {
+                // World spawn
                 respawnAtWorldSpawn(sp);
             }
 
-            // Force SURVIVAL
+            // ----- Force SURVIVAL -----
             if (sp.gameMode.getGameModeForPlayer() != GameType.SURVIVAL) {
                 sp.setGameMode(GameType.SURVIVAL);
             }
 
-            // +1 life (clamped)
+            // ----- Ensure at least 1 life (clamped to MAX) -----
             int current = LivesApi.get(sp);
-            int next = Math.min(LivesApi.MAX_LIVES, current + 1);
-            if (next != current) LivesApi.set(sp, next);
+            int next = Math.max(1, Math.min(LivesApi.MAX_LIVES, current));
+            if (next != current) {
+                LivesApi.set(sp, next);
+            }
 
-            // Heal/buffs
+            // ----- Restore & short safety buffs -----
             sp.setHealth(sp.getMaxHealth());
             sp.getFoodData().setFoodLevel(20);
             sp.getFoodData().setSaturation(20.0F);
@@ -83,28 +103,12 @@ public final class ModNetworking {
         });
     }
 
-    // ===== helpers =====
-
-    private static void respawnAtBedOrFallback(ServerPlayer sp) {
-        BlockPos bedPos = sp.getRespawnPosition();
-        ResourceKey<Level> bedDim = sp.getRespawnDimension();
-        if (bedPos != null && bedDim != null) {
-            ServerLevel bedLevel = sp.server.getLevel(bedDim);
-            if (bedLevel != null) {
-                // (EntityType, CollisionGetter, BlockPos, Direction, float)
-                Direction dir = Direction.fromYRot(sp.getRespawnAngle());
-                Optional<Vec3> stand = BedBlock.findStandUpPosition(
-                        EntityType.PLAYER, bedLevel, bedPos, dir, sp.getRespawnAngle()
-                );
-                if (stand.isPresent()) {
-                    teleport(sp, bedLevel, stand.get());
-                    return;
-                }
-            }
-        }
-        respawnAtWorldSpawn(sp);
+    // ---------- S->C no-op (server side only) ----------
+    private static void noopClientbound(final Object ignored, final IPayloadContext ctx) {
+        // Intentionally empty: server never handles clientbound payloads.
     }
 
+    // ---------- helpers ----------
     private static void respawnAtWorldSpawn(ServerPlayer sp) {
         ServerLevel over = sp.server.getLevel(Level.OVERWORLD);
         if (over == null) over = sp.server.overworld();

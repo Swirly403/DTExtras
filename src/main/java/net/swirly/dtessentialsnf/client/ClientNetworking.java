@@ -8,9 +8,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.swirly.dtessentialsnf.DTEssentials;
-import net.swirly.dtessentialsnf.net.ResurrectionOfferPayload;
-import net.swirly.dtessentialsnf.net.TotemAnimPayload;
 import net.swirly.dtessentialsnf.client.screen.ResurrectionChoiceScreen;
+import net.swirly.dtessentialsnf.net.*;
 
 import java.util.UUID;
 
@@ -22,20 +21,25 @@ public final class ClientNetworking {
     public static void register(final RegisterPayloadHandlersEvent event) {
         PayloadRegistrar reg = event.registrar(DTEssentials.MODID).versioned("1");
 
+        // S -> C (real handlers)
         reg.playToClient(ResurrectionOfferPayload.TYPE, ResurrectionOfferPayload.STREAM_CODEC,
                 ClientNetworking::handleResurrectionOfferOnClient);
-
         reg.playToClient(TotemAnimPayload.TYPE, TotemAnimPayload.STREAM_CODEC,
                 ClientNetworking::handleTotemAnimOnClient);
+
+        // C -> S (client registers channels too; no-op handlers)
+        reg.playToServer(PurseDepositAllPayload.TYPE,    PurseDepositAllPayload.STREAM_CODEC,    ClientNetworking::noopServerbound);
+        reg.playToServer(PurseWithdrawPayload.TYPE,      PurseWithdrawPayload.STREAM_CODEC,      ClientNetworking::noopServerbound);
+        reg.playToServer(ResurrectionChoicePayload.TYPE, ResurrectionChoicePayload.STREAM_CODEC, ClientNetworking::noopServerbound);
     }
 
     private static void handleResurrectionOfferOnClient(final ResurrectionOfferPayload payload, final IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) return;
-            UUID offerId = UUID.randomUUID();
-            String joinedChoices = String.join("|", payload.getChoices());
-            mc.setScreen(new ResurrectionChoiceScreen(offerId, joinedChoices));
+            UUID reviver = payload.reviverId();
+            String joinedChoices = String.join("|", payload.choices());
+            mc.setScreen(new ResurrectionChoiceScreen(reviver, joinedChoices));
         });
     }
 
@@ -43,8 +47,9 @@ public final class ClientNetworking {
         ctx.enqueueWork(() -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) return;
-            // show EXACT item from server (your mod totem), not vanilla fallback
             mc.gameRenderer.displayItemActivation(payload.stack());
         });
     }
+
+    private static void noopServerbound(final Object ignored, final IPayloadContext ctx) { }
 }
