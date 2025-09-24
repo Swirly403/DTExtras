@@ -72,6 +72,9 @@ public class ShopBlockCreative extends BaseEntityBlock {
         if (creative.getOwner() == null) {
             creative.setOwner(player.getUUID());
             creative.setChangedAndSync();
+            if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                sp.sendSystemMessage(net.minecraft.network.chat.Component.translatable("Creative Shop Claimed"));
+            }
             return InteractionResult.CONSUME;
         }
 
@@ -91,7 +94,7 @@ public class ShopBlockCreative extends BaseEntityBlock {
         }
 
         boolean isOwner = creative.isOwner(player);
-        boolean isPay   = !payStack.isEmpty();
+        boolean isPay   = isPurse || mainCoin || offCoin || CoinPurseItem.isCoin(payStack);
         boolean emptyBothHands = main.isEmpty() && off.isEmpty();
 
         // Owner config: sneaking OR (not paying & both hands empty)
@@ -108,11 +111,12 @@ public class ShopBlockCreative extends BaseEntityBlock {
 
         // Selling mode: player sells items, shop pays coins (purse-first inside BE)
         if (player instanceof ServerPlayer sp && creative.isSellingMode()) {
-            boolean ok = creative.trySellCreative(sp);
+            boolean ok = creative.trySell(sp);
+
             if (ok) { creative.setChangedAndSync(); return InteractionResult.CONSUME; }
         } else if (player instanceof ServerPlayer sp) {
             // Buy: purse/coins or item-barter; EMPTY payStack still allows item-barter (BE scans inventory)
-            boolean ok = creative.tryBuyCreative(sp, payStack, isPurse);
+            boolean ok = creative.tryBuy(sp, payStack, isPurse);
             if (ok) { creative.setChangedAndSync(); return InteractionResult.CONSUME; }
         }
 

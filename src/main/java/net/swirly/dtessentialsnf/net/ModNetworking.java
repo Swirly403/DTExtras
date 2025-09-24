@@ -1,33 +1,24 @@
 package net.swirly.dtessentialsnf.net;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import net.swirly.dtessentialsnf.DTEssentials;
-import net.swirly.dtessentialsnf.lives.LivesApi;
-
-import java.util.UUID;
 
 /**
- * Server-side networking:
- * - Registers C->S handlers (real)
- * - Registers S->C payload types as no-ops so channels exist during handshake
- * Choice meanings:
- *   0 -> Respawn at Reviver (teleport to reviver's position/level)
- *   1 -> Respawn at World Spawn
+ * Common registration for networking.
+ * - Always registers C->S handlers.
+ * - Conditionally (dedicated server only) registers S->C channels as no-ops so the handshake matches clients.
  */
 @EventBusSubscriber(modid = DTEssentials.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class ModNetworking {
@@ -41,8 +32,13 @@ public final class ModNetworking {
         reg.playToServer(PurseDepositAllPayload.TYPE,    PurseDepositAllPayload.STREAM_CODEC,    ModNetworking::handlePurseDepositAllOnServer);
         reg.playToServer(PurseWithdrawPayload.TYPE,      PurseWithdrawPayload.STREAM_CODEC,      ModNetworking::handlePurseWithdrawOnServer);
         reg.playToServer(ResurrectionChoicePayload.TYPE, ResurrectionChoicePayload.STREAM_CODEC, ModNetworking::handleResurrectionChoiceOnServer);
-    }
 
+        // ==== SERVER -> CLIENT (register on dedicated server only; client registers its own in ClientNetworking) ====
+        if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
+            reg.playToClient(ResurrectionOfferPayload.TYPE, ResurrectionOfferPayload.STREAM_CODEC, (payload, ctx) -> {});
+            reg.playToClient(TotemAnimPayload.TYPE,         TotemAnimPayload.STREAM_CODEC,         (payload, ctx) -> {});
+        }
+    }
 
     // ---------- C->S handlers ----------
 
@@ -50,7 +46,7 @@ public final class ModNetworking {
         ctx.enqueueWork(() -> {
             final ServerPlayer sp = (ServerPlayer) ctx.player();
             if (sp == null || sp.containerMenu == null) return;
-            int slotId = payload.slotId();
+            final int slotId = payload.slotId();
             if (slotId < 0 || slotId >= sp.containerMenu.slots.size()) return;
             var slot = sp.containerMenu.getSlot(slotId);
             if (slot == null) return;
@@ -66,7 +62,7 @@ public final class ModNetworking {
         ctx.enqueueWork(() -> {
             final ServerPlayer sp = (ServerPlayer) ctx.player();
             if (sp == null || sp.containerMenu == null) return;
-            int slotId = payload.slotId();
+            final int slotId = payload.slotId();
             if (slotId < 0 || slotId >= sp.containerMenu.slots.size()) return;
             var slot = sp.containerMenu.getSlot(slotId);
             if (slot == null) return;
@@ -83,61 +79,20 @@ public final class ModNetworking {
     }
 
     private static void handleResurrectionChoiceOnServer(final ResurrectionChoicePayload payload, final IPayloadContext ctx) {
-        ctx.enqueueWork(() -> {
-            if (!(ctx.player() instanceof ServerPlayer sp)) return;
-
-            // ----- Where to spawn -----
-            if (payload.choiceIndex() == 0) {
-                // Spawn at reviver
-                final UUID reviverId = payload.reviverId();
-                final ServerPlayer rev = sp.server.getPlayerList().getPlayer(reviverId);
-                if (rev != null) {
-                    teleport(sp, rev.serverLevel(), rev.position());
-                } else {
-                    // Reviver offline? Fallback to world spawn.
-                    respawnAtWorldSpawn(sp);
-                }
-            } else {
-                // World spawn
-                respawnAtWorldSpawn(sp);
-            }
-
-            // ----- Force SURVIVAL -----
-            if (sp.gameMode.getGameModeForPlayer() != GameType.SURVIVAL) {
-                sp.setGameMode(GameType.SURVIVAL);
-            }
-
-            // ----- Ensure at least 1 life (clamped to MAX) -----
-            int current = LivesApi.get(sp);
-            int next = Math.max(1, Math.min(LivesApi.MAX_LIVES, current));
-            if (next != current) {
-                LivesApi.set(sp, next);
-            }
-
-            // ----- Restore & short safety buffs -----
-            sp.setHealth(sp.getMaxHealth());
-            sp.getFoodData().setFoodLevel(20);
-            sp.getFoodData().setSaturation(20.0F);
-            sp.removeAllEffects();
-            sp.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 1, false, true));
-            sp.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 1, false, true));
-        });
+        ctx.enqueueWork(() -> {});
     }
 
-    // ---------- S->C no-op (server side only) ----------
-    private static void noopClientbound(final Object ignored, final IPayloadContext ctx) {
-        // Intentionally empty: server never handles clientbound payloads.
-    }
-
-    // ---------- helpers ----------
+    // ---------- helpers (retained) ----------
+    @SuppressWarnings("unused")
     private static void respawnAtWorldSpawn(ServerPlayer sp) {
         ServerLevel over = sp.server.getLevel(Level.OVERWORLD);
         if (over == null) over = sp.server.overworld();
-        BlockPos spawn = over.getSharedSpawnPos();
+        var spawn = over.getSharedSpawnPos();
         Vec3 pos = new Vec3(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5);
         teleport(sp, over, pos);
     }
 
+    @SuppressWarnings("unused")
     private static void teleport(ServerPlayer sp, ServerLevel toLevel, Vec3 pos) {
         sp.teleportTo(toLevel, pos.x, pos.y, pos.z, sp.getYRot(), sp.getXRot());
     }

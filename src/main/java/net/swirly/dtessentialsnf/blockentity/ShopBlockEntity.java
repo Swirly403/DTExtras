@@ -22,6 +22,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 import net.swirly.dtessentialsnf.DTEssentials;
@@ -46,8 +47,13 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
     private UUID owner;
 
     public ShopBlockEntity(BlockPos pos, BlockState state) {
-        super(ModBlockEntities.SHOP.get(), pos, state);
+        this(ModBlockEntities.SHOP.get(), pos, state);
     }
+
+    protected ShopBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
+    }
+
 
     @Override
     public Component getDisplayName() { return Component.translatable("block." + DTEssentials.MODID + ".shop"); }
@@ -238,7 +244,7 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
         return false;
     }
 
-    private ItemStack takeFromStockForSale() {
+    protected ItemStack takeFromStockForSale() {
         ItemStack tmpl = ItemStack.EMPTY;
         if (!template.isEmpty()) tmpl = template.get(0);
         int perSale = Math.max(1, tmpl.isEmpty() ? 1 : tmpl.getCount());
@@ -416,14 +422,14 @@ public class ShopBlockEntity extends BlockEntity implements MenuProvider {
         return total;
     }
 
-    private long totalCoinUnitsInBank() {
+    protected long totalCoinUnitsInBank() {
         long total = 0L;
         for (ItemStack e : earnings) total += unitsOf(e);
         for (ItemStack s : stock)    total += unitsOf(s);
         return total;
     }
 
-    private List<ItemStack> removeCoinUnitsFromBank(long units) {
+    protected List<ItemStack> removeCoinUnitsFromBank(long units) {
         List<ItemStack> paid = new ArrayList<>();
         long remaining = units;
 
