@@ -5,16 +5,21 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
+import net.neoforged.fml.loading.FMLEnvironment;
+
 import net.swirly.dtessentialsnf.DTEssentials;
 
 /**
- * Registers and handles C->S purse payloads.
+ * Common networking bootstrap. Registers all C->S payloads here (both sides know the codec),
+ * and, critically, also registers the *clientbound* payload types on the server so the
+ * login/play handshake doesn’t explode about “channel missing on server”.
  */
 @EventBusSubscriber(modid = DTEssentials.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class NetBootstrap {
@@ -22,13 +27,45 @@ public final class NetBootstrap {
 
     @SubscribeEvent
     public static void register(final RegisterPayloadHandlersEvent event) {
-        // Bump this version if you change wire format.
-        PayloadRegistrar registrar = event.registrar(DTEssentials.MODID).versioned("1");
+        // Bump this if you change wire formats.
+        final PayloadRegistrar registrar = event.registrar(DTEssentials.MODID).versioned("1");
 
-        // ---- Client -> Server: Purse deposit/withdraw ----
-        registrar.playToServer(PurseWithdrawPayload.TYPE,     PurseWithdrawPayload.STREAM_CODEC,     NetBootstrap::handlePurseWithdrawOnServer);
-        registrar.playToServer(PurseDepositAllPayload.TYPE,   PurseDepositAllPayload.STREAM_CODEC,   NetBootstrap::handlePurseDepositAllOnServer);
+        // -------------------------
+        // Client -> Server payloads
+        // -------------------------
+        registrar.playToServer(
+                PurseWithdrawPayload.TYPE,
+                PurseWithdrawPayload.STREAM_CODEC,
+                NetBootstrap::handlePurseWithdrawOnServer
+        );
+
+        registrar.playToServer(
+                PurseDepositAllPayload.TYPE,
+                PurseDepositAllPayload.STREAM_CODEC,
+                NetBootstrap::handlePurseDepositAllOnServer
+        );
+
+        // ------------------------------------------------------------
+        // Server -> Client payloads (ensure server *knows* these IDs)
+        // ------------------------------------------------------------
+        // We only register these on a dedicated server to avoid colliding with the
+        // real client handlers you set up in ClientNetworking on the client side.
+        if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
+            registrar.playToClient(
+                    ResurrectionOfferPayload.TYPE,
+                    ResurrectionOfferPayload.STREAM_CODEC,
+                    NetBootstrap::noopClientbound // no-op on server; client handles in ClientNetworking
+            );
+
+            registrar.playToClient(
+                    TotemAnimPayload.TYPE,
+                    TotemAnimPayload.STREAM_CODEC,
+                    NetBootstrap::noopClientbound // no-op on server; client handles in ClientNetworking
+            );
+        }
     }
+
+    // ===== Server handlers for purse actions =====
 
     private static void handlePurseDepositAllOnServer(final PurseDepositAllPayload msg, final IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
@@ -56,10 +93,12 @@ public final class NetBootstrap {
         });
     }
 
+    // no-op “handler” used only so the server can register clientbound channels without doing anything.
+    private static void noopClientbound(final Object ignored, final IPayloadContext ctx) { }
+
     /**
-     * Translate a client-sent menu slot index (index in AbstractContainerMenu.slots)
-     * to the corresponding ItemStack in the player's inventory, but only if that slot
-     * actually belongs to the player's own inventory and is a Coin Purse.
+     * Helper: from the player’s current menu, return the ItemStack in the given player-inventory slot
+     * if and only if it’s a CoinPurse; otherwise ItemStack.EMPTY.
      */
     private static ItemStack getPlayerInventoryPurseFromMenuSlot(ServerPlayer sp, int slotId) {
         if (sp == null || sp.level().isClientSide) return ItemStack.EMPTY;
@@ -68,7 +107,7 @@ public final class NetBootstrap {
         if (slotId < 0 || slotId >= menu.slots.size()) return ItemStack.EMPTY;
 
         Slot slot = menu.slots.get(slotId);
-        // Only allow player-inventory slots (ignore chest/container slots)
+        // Only allow player-inventory slots (ignore container slots)
         if (slot.container != sp.getInventory()) return ItemStack.EMPTY;
 
         ItemStack st = slot.getItem();
